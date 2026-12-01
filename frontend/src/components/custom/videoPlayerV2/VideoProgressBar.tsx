@@ -1,10 +1,13 @@
 import { memo, useRef } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import type { VideoProgressBarProps } from "./types";
 
 /**
  * Seek bar with buffered/played fills, detected-event markers and an invisible
- * native range input for dragging. The invisible input's hit area grows while
- * controls are visible so the full bar width stays easy to grab.
+ * pointer surface for dragging. Using pointer capture instead of a native
+ * range input makes the drag reliable on iOS: the value is derived from
+ * `clientX`, so it cannot lag behind a native control's final change event,
+ * and the capture keeps tracking when the finger leaves the thin bar.
  */
 export const VideoProgressBar = memo(function VideoProgressBar({
   showControls,
@@ -19,37 +22,60 @@ export const VideoProgressBar = memo(function VideoProgressBar({
   onHoverStart,
   onHoverEnd,
 }: VideoProgressBarProps) {
-  // The release value is committed directly (iOS can fire pointerup before the
-  // final change), so guard against a trailing change re-entering preview and
-  // against pointerup + touchend committing the same gesture twice.
+  const scrubRef = useRef<HTMLDivElement>(null);
   const scrubbingRef = useRef(false);
-  const finishedRef = useRef(false);
+  const pointerIdRef = useRef<number | null>(null);
+  const lastPercentRef = useRef(0);
 
-  const readValue = (input: HTMLInputElement): number => {
-    const value = parseFloat(input.value);
-    // Fall back to the rendered position, never to 0, if the DOM value is
-    // momentarily unreadable on release.
-    return Number.isFinite(value) ? value : progress;
+  /** Client x → 0..100 across the visible bar. */
+  const percentAt = (clientX: number): number => {
+    const rect = scrubRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return progress;
+    return Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100));
   };
 
-  const handleScrubStart = () => {
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    // Primary mouse button, touch, or pen only. Ignore a second finger.
+    if (e.button !== 0 || scrubbingRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
     scrubbingRef.current = true;
-    finishedRef.current = false;
+    pointerIdRef.current = e.pointerId;
+    lastPercentRef.current = percentAt(e.clientX);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Capture is best-effort; the drag still works without it.
+    }
     onScrubStart();
+    onScrub(lastPercentRef.current);
   };
 
-  const handleScrubChange = (value: number) => {
-    if (finishedRef.current) return;
-    // Fallback for browsers that skip pointerdown on the range thumb.
-    scrubbingRef.current = true;
-    onScrub(value);
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!scrubbingRef.current || pointerIdRef.current !== e.pointerId) return;
+    lastPercentRef.current = percentAt(e.clientX);
+    onScrub(lastPercentRef.current);
   };
 
-  const handleScrubEnd = (input: HTMLInputElement) => {
-    if (!scrubbingRef.current || finishedRef.current) return;
-    finishedRef.current = true;
+  const handlePointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!scrubbingRef.current || pointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    // A cancelled pointer can carry a meaningless clientX; commit the last
+    // position the user actually dragged to instead.
+    const percent =
+      e.type === "pointercancel"
+        ? lastPercentRef.current
+        : percentAt(e.clientX);
     scrubbingRef.current = false;
-    onScrubEnd(readValue(input));
+    pointerIdRef.current = null;
+    lastPercentRef.current = percent;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Already released (pointercancel / capture lost).
+    }
+    onScrub(percent);
+    onScrubEnd(percent);
   };
 
   return (
@@ -94,35 +120,21 @@ export const VideoProgressBar = memo(function VideoProgressBar({
         </div>
       )}
 
-      {/* Invisible range input for native dragging/scrubbing */}
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step="any"
-        value={progress || 0}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          handleScrubStart();
-        }}
-        onPointerUp={(e) => {
-          e.stopPropagation();
-          handleScrubEnd(e.currentTarget);
-        }}
-        onPointerCancel={(e) => {
-          e.stopPropagation();
-          handleScrubEnd(e.currentTarget);
-        }}
-        onTouchEnd={(e) => {
-          e.stopPropagation();
-          handleScrubEnd(e.currentTarget);
-        }}
-        onChange={(e) => {
-          handleScrubChange(parseFloat(e.target.value));
-        }}
-        className={`absolute left-0 w-full opacity-0 cursor-pointer m-0 touch-none ${
+      {/* Invisible pointer surface for tapping/dragging the seek bar. */}
+      <div
+        ref={scrubRef}
+        role="slider"
+        aria-label="Seek"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress)}
+        className={`absolute left-0 w-full touch-none cursor-pointer ${
           showControls ? "top-0 h-[60px]" : "inset-0 h-full"
         }`}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
       />
     </div>
   );
