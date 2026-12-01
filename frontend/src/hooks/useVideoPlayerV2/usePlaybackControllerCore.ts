@@ -56,7 +56,8 @@ export interface PlaybackControllerState {
   /** Perform the seek at an absolute second, resuming according to intent. */
   commitSeek: (seconds: number, autoplay?: boolean) => void;
   scrubStart: () => void;
-  scrubEnd: () => void;
+  /** Commit a seek. Optionally takes the final range value from the seek bar. */
+  scrubEnd: (progressPercent?: number) => void;
   scrubTo: (progressPercent: number) => void;
 }
 
@@ -212,7 +213,26 @@ export function usePlaybackControllerCore(
     };
     const onWaiting = () => { setIsBuffering(true); };
     const onPlaying = () => { setIsBuffering(false); };
-    const onCanPlay = () => { setIsBuffering(false); };
+    const onCanPlay = () => {
+      setIsBuffering(false);
+      // WebKit MSE: play() during load / sourceopen can reject because the
+      // SourceBuffer has no data yet. Once the element reports it can play,
+      // resume if the user still intends to be playing. Skip while scrubbing
+      // (previewRef is non-null until scrubEnd / commitSeek). Conversely, a
+      // seek made while paused must not be started by the element's autoplay
+      // attribute, so keep it paused when the intent is "paused".
+      if (mseRef.current) {
+        if (playIntentRef.current) {
+          if (previewRef.current === null && video.paused) {
+            video.play().catch(() => {
+              // Keep the intent; a later canplay or seek will retry.
+            });
+          }
+        } else if (!video.paused) {
+          video.pause();
+        }
+      }
+    };
     // Native seeks (original quality) surface as seeking/seeked.
     const onSeeking = () => { setIsBuffering(true); };
     const onSeeked = () => { setIsBuffering(false); };
@@ -508,11 +528,19 @@ export function usePlaybackControllerCore(
     [previewAbsolute]
   );
 
-  const scrubEnd = useCallback(() => {
-    const target = previewRef.current;
-    if (target === null) return;
-    commitSeek(target);
-  }, [commitSeek]);
+  const scrubEnd = useCallback(
+    (progressPercent?: number) => {
+      // Prefer the release value: iOS can fire pointerup before the final
+      // change event has updated previewRef, which used to drop the seek.
+      const target =
+        progressPercent !== undefined && durationRef.current > 0
+          ? (progressPercent / 100) * durationRef.current
+          : previewRef.current;
+      if (target === null) return;
+      commitSeek(target);
+    },
+    [commitSeek]
+  );
 
   return {
     isPlaying,

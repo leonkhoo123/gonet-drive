@@ -59,7 +59,8 @@ export interface VideoProgressBarProps {
   currentTime: number;
   events: EventSpan[];
   onScrubStart: () => void;
-  onScrubEnd: () => void;
+  /** Optional final range value: iOS may fire pointerup before the last change. */
+  onScrubEnd: (progressPercent?: number) => void;
   onScrub: (progressPercent: number) => void;
   onHoverStart: () => void;
   onHoverEnd: () => void;

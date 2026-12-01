@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useRef } from "react";
 import type { VideoProgressBarProps } from "./types";
 
 /**
@@ -19,6 +19,39 @@ export const VideoProgressBar = memo(function VideoProgressBar({
   onHoverStart,
   onHoverEnd,
 }: VideoProgressBarProps) {
+  // The release value is committed directly (iOS can fire pointerup before the
+  // final change), so guard against a trailing change re-entering preview and
+  // against pointerup + touchend committing the same gesture twice.
+  const scrubbingRef = useRef(false);
+  const finishedRef = useRef(false);
+
+  const readValue = (input: HTMLInputElement): number => {
+    const value = parseFloat(input.value);
+    // Fall back to the rendered position, never to 0, if the DOM value is
+    // momentarily unreadable on release.
+    return Number.isFinite(value) ? value : progress;
+  };
+
+  const handleScrubStart = () => {
+    scrubbingRef.current = true;
+    finishedRef.current = false;
+    onScrubStart();
+  };
+
+  const handleScrubChange = (value: number) => {
+    if (finishedRef.current) return;
+    // Fallback for browsers that skip pointerdown on the range thumb.
+    scrubbingRef.current = true;
+    onScrub(value);
+  };
+
+  const handleScrubEnd = (input: HTMLInputElement) => {
+    if (!scrubbingRef.current || finishedRef.current) return;
+    finishedRef.current = true;
+    scrubbingRef.current = false;
+    onScrubEnd(readValue(input));
+  };
+
   return (
     <div
       className={`absolute w-full transition-all duration-300 bg-gray-700/50 z-30 ${
@@ -70,20 +103,24 @@ export const VideoProgressBar = memo(function VideoProgressBar({
         value={progress || 0}
         onPointerDown={(e) => {
           e.stopPropagation();
-          onScrubStart();
+          handleScrubStart();
         }}
         onPointerUp={(e) => {
           e.stopPropagation();
-          onScrubEnd();
+          handleScrubEnd(e.currentTarget);
         }}
         onPointerCancel={(e) => {
           e.stopPropagation();
-          onScrubEnd();
+          handleScrubEnd(e.currentTarget);
+        }}
+        onTouchEnd={(e) => {
+          e.stopPropagation();
+          handleScrubEnd(e.currentTarget);
         }}
         onChange={(e) => {
-          onScrub(parseFloat(e.target.value));
+          handleScrubChange(parseFloat(e.target.value));
         }}
-        className={`absolute left-0 w-full opacity-0 cursor-pointer m-0 ${
+        className={`absolute left-0 w-full opacity-0 cursor-pointer m-0 touch-none ${
           showControls ? "top-0 h-[60px]" : "inset-0 h-full"
         }`}
       />
