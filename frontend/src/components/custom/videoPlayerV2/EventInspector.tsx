@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Crosshair, Trash2 } from "lucide-react";
 import { formatTime } from "@/utils/videoPlayerV2Events";
@@ -64,7 +65,7 @@ function EdgeRow({
  * buttons give touch users (and anyone at low zoom) precision that dragging a
  * thin cap cannot.
  */
-export function EventInspector({
+export const EventInspector = memo(function EventInspector({
   span,
   currentTime,
   onNudge,
@@ -112,4 +113,4 @@ export function EventInspector({
       </div>
     </div>
   );
-}
+});

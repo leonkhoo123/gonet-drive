@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { VideoProgressBarProps } from "./types";
 
 /**
@@ -5,7 +6,7 @@ import type { VideoProgressBarProps } from "./types";
  * native range input for dragging. The invisible input's hit area grows while
  * controls are visible so the full bar width stays easy to grab.
  */
-export function VideoProgressBar({
+export const VideoProgressBar = memo(function VideoProgressBar({
   showControls,
   bufferedProgress,
   progress,
@@ -88,4 +89,4 @@ export function VideoProgressBar({
       />
     </div>
   );
-}
+});

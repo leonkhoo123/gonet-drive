@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { stepPlaybackRate } from "@/utils/videoSpeed";
 
 interface UseVideoKeyboardParams {
@@ -63,21 +63,16 @@ export function useVideoKeyboard({
       // Ctrl (or Cmd on macOS) is the event-navigation modifier.
       const isCtrl: boolean = event.ctrlKey || event.metaKey;
 
-      let actionDescription = "";
-
       switch (key) {
         case "ArrowLeft":
           if (showRenameModal) {
             return; //dont do anything in rename
           }
           if (isCtrl) {
-            actionDescription = "prevEvent";
             onPrevEvent();
           } else if (isShift) {
-            actionDescription = "skip(-3)";
             onSkip(-3);
           } else {
-            actionDescription = "skip(-1)";
             onSkip(-1);
           }
           break;
@@ -87,13 +82,10 @@ export function useVideoKeyboard({
             return; //dont do anything in rename
           }
           if (isCtrl) {
-            actionDescription = "nextEvent";
             onNextEvent();
           } else if (isShift) {
-            actionDescription = "skip(3)";
             onSkip(3);
           } else {
-            actionDescription = "skip(1)";
             onSkip(1);
           }
           break;
@@ -102,7 +94,6 @@ export function useVideoKeyboard({
           if (showRenameModal) {
             return; //dont do anything in rename
           }
-          actionDescription = "togglePlay";
           onTogglePlay();
           break;
 
@@ -115,7 +106,6 @@ export function useVideoKeyboard({
           if (!onChangeSpeed) {
             return;
           }
-          actionDescription = "speedDown";
           onChangeSpeed(stepPlaybackRate(playbackRate ?? 1, -1));
           break;
 
@@ -128,20 +118,17 @@ export function useVideoKeyboard({
           if (!onChangeSpeed) {
             return;
           }
-          actionDescription = "speedUp";
           onChangeSpeed(stepPlaybackRate(playbackRate ?? 1, 1));
           break;
 
         // `[` / `]` set the selected event's start / end to the playhead.
         case "[":
           if (showRenameModal || !eventEditor) return;
-          actionDescription = "setEventStart";
           eventEditor.onSetIn();
           break;
 
         case "]":
           if (showRenameModal || !eventEditor) return;
-          actionDescription = "setEventEnd";
           eventEditor.onSetOut();
           break;
 
@@ -151,13 +138,11 @@ export function useVideoKeyboard({
         case "Delete":
         case "Backspace":
           if (showRenameModal || !eventEditor) return;
-          actionDescription = "deleteEvent";
           eventEditor.onDelete();
           event.preventDefault();
           break;
 
         case "Escape":
-          actionDescription = "handleDismiss";
           onEscape();
           break;
         default:
@@ -172,7 +157,6 @@ export function useVideoKeyboard({
       ) {
         event.preventDefault();
       }
-      console.log(`Key Pressed: ${actionDescription}`);
     },
     [
       showRenameModal,
@@ -187,15 +171,18 @@ export function useVideoKeyboard({
     ]
   );
 
+  // Keep the latest handler in a ref so the document listener is registered
+  // once and never re-bound on every render / playhead tick.
+  const handlerRef = useRef(handleKeyPress);
+  handlerRef.current = handleKeyPress;
+
   useEffect(() => {
-    // Add the keydown listener to the document
-    document.addEventListener("keydown", handleKeyPress as (e: Event) => void);
-    // Cleanup: Remove the event listener when the component unmounts
-    return () => {
-      document.removeEventListener(
-        "keydown",
-        handleKeyPress as (e: Event) => void
-      );
+    const listener = (event: Event) => {
+      handlerRef.current(event as KeyboardEvent);
     };
-  }, [handleKeyPress]);
+    document.addEventListener("keydown", listener);
+    return () => {
+      document.removeEventListener("keydown", listener);
+    };
+  }, []);
 }

@@ -28,6 +28,25 @@ export function getUnplayedVideos(
   return videoFiles.filter((file) => !played.has(file.path));
 }
 
+/**
+ * Count the videos of a folder that shuffle has not played yet, optionally
+ * excluding one path (the clip currently open). Single pass, no allocation.
+ */
+export function countUnplayedVideos(
+  folderPath: string,
+  videoFiles: FileInterface[],
+  excludePath?: string
+): number {
+  const played = playedByFolder.get(folderPath);
+  let count = 0;
+  for (const file of videoFiles) {
+    if (file.path === excludePath) continue;
+    if (played?.has(file.path)) continue;
+    count++;
+  }
+  return count;
+}
+
 /** Forget a folder's shuffle bag so the next shuffle starts a fresh cycle. */
 export function resetPlayedVideos(folderPath: string): void {
   playedByFolder.delete(folderPath);

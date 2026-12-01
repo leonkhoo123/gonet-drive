@@ -1,8 +1,9 @@
+import { memo } from "react";
 import { formatTime } from "@/utils/videoPlayerV2Events";
 import type { VideoTimeDisplayProps } from "./types";
 
 /** Bottom-left playback time, remaining time and status flags. */
-export function VideoTimeDisplay({
+export const VideoTimeDisplay = memo(function VideoTimeDisplay({
   currentTime,
   duration,
   disqualified,
@@ -38,4 +39,4 @@ export function VideoTimeDisplay({
       )}
     </div>
   );
-}
+});

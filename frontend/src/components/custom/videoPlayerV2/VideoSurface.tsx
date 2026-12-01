@@ -1,10 +1,11 @@
+import { memo } from "react";
 import type { VideoSurfaceProps } from "./types";
 
 /**
  * Full-screen video surface. Also owns the tap-to-toggle and swipe-to-seek
  * pointer handlers, since they need to sit directly on the video area.
  */
-export function VideoSurface({
+export const VideoSurface = memo(function VideoSurface({
   videoRef,
   rotation,
   onTap,
@@ -31,4 +32,4 @@ export function VideoSurface({
       />
     </div>
   );
-}
+});

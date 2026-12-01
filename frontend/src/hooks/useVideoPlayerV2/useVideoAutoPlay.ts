@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { FileInterface } from "@/api/api-file";
 import {
+  countUnplayedVideos,
   getUnplayedVideos,
   markVideoPlayed,
   resetPlayedVideos,
@@ -157,11 +158,14 @@ export function useVideoAutoPlay({
   }, [isOpen, mode, videoRef]);
 
   /* Derived info for the toggle button. */
-  const remaining = getUnplayedVideos(folderPath, videoFiles).filter(
-    (file) => file.path !== filePath
-  ).length;
+  // Recomputed every render: the module-level shuffle bag is mutable, so a
+  // memo would go stale after a clip is marked played.
+  const remaining = countUnplayedVideos(folderPath, videoFiles, filePath);
 
-  const currentIndex = videoFiles.findIndex((f) => f.path === filePath);
+  const currentIndex = useMemo(
+    () => videoFiles.findIndex((f) => f.path === filePath),
+    [videoFiles, filePath]
+  );
   const hasNext =
     mode === "auto"
       ? currentIndex >= 0 && currentIndex + 1 < videoFiles.length

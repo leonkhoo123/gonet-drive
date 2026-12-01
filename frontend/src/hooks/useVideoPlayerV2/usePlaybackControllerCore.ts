@@ -175,14 +175,24 @@ export function usePlaybackControllerCore(
     const onPlay = () => { setIsPlaying(true); };
     const onPause = () => { setIsPlaying(false); };
     const onTime = () => {
-      if (isNativeRef.current) setNativeTime(video.currentTime);
-      else setEngineTime(video.currentTime);
+      if (isNativeRef.current) {
+        setNativeTime((prev) =>
+          prev === video.currentTime ? prev : video.currentTime
+        );
+      } else {
+        setEngineTime((prev) =>
+          prev === video.currentTime ? prev : video.currentTime
+        );
+      }
     };
     const onProgress = () => {
       if (video.buffered.length === 0) return;
       const end = video.buffered.end(video.buffered.length - 1);
-      if (isNativeRef.current) setNativeBuffered(end);
-      else setEngineBufferedEnd(end);
+      if (isNativeRef.current) {
+        setNativeBuffered((prev) => (prev === end ? prev : end));
+      } else {
+        setEngineBufferedEnd((prev) => (prev === end ? prev : end));
+      }
     };
     const onLoadedMetadata = () => {
       if (!isNativeRef.current) return;
@@ -307,7 +317,7 @@ export function usePlaybackControllerCore(
         disposeMse();
         const streamer = createMseStreamer(video, {
           onBufferedEnd: (end) => {
-            setEngineBufferedEnd(end);
+            setEngineBufferedEnd((prev) => (prev === end ? prev : end));
           },
           onError: () => {
             // Compressed playback failed to start; fall back to original

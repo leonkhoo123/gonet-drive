@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Play,
@@ -62,7 +62,7 @@ const qualityLabel = (quality: VideoQuality): string =>
 type Panel = "actions" | "speed" | "quality" | null;
 
 /** Right-hand vertical control column. */
-export function VideoControls({
+export const VideoControls = memo(function VideoControls({
   showControls,
   isPlaying,
   playbackRate,
@@ -465,4 +465,4 @@ export function VideoControls({
       </div>
     </div>
   );
-}
+});

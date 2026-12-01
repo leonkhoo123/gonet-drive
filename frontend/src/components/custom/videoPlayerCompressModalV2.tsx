@@ -21,7 +21,10 @@ import { VideoRenameDialog } from "./videoPlayerV2/VideoRenameDialog";
 import { EventEditorBar } from "./videoPlayerV2/EventEditorBar";
 import { EventEditToolbar } from "./videoPlayerV2/EventEditToolbar";
 import { EventInspector } from "./videoPlayerV2/EventInspector";
-import { ConfirmDialog } from "./videoPlayerV2/ConfirmDialog";
+import {
+  PlayerConfirmDialogs,
+  type PendingCommit,
+} from "./videoPlayerV2/PlayerConfirmDialogs";
 
 /**
  * POC compressed video player.
@@ -72,28 +75,35 @@ const VideoPlayerCompressModalV2 = ({
     duration,
     currentTime,
   });
-  const { save: saveEvents } = editor;
+  const {
+    isEditing,
+    isDirty,
+    cancel,
+    select,
+    enter,
+    revert,
+    setEdgeToPlayhead,
+    deleteSelected,
+    save: saveEvents,
+  } = editor;
 
   // Pending action to run once the user confirms discarding unsaved highlights.
   const [discardAction, setDiscardAction] = useState<(() => void) | null>(null);
   // Pending terminal save: null when no Done confirmation is open. Captures the
   // rename/rotation at press time so the dialog copy stays stable.
-  const [pendingCommit, setPendingCommit] = useState<{
-    newName: string;
-    rotation: number;
-  } | null>(null);
+  const [pendingCommit, setPendingCommit] = useState<PendingCommit | null>(null);
   // Revert confirmation (discard all event edits back to the loaded state).
   const [pendingRevert, setPendingRevert] = useState(false);
 
   const requestDiscard = useCallback(
     (action: () => void) => {
-      if (!editor.isDirty) {
+      if (!isDirty) {
         action();
         return;
       }
       setDiscardAction(() => action);
     },
-    [editor.isDirty],
+    [isDirty],
   );
 
   /* -------------------- control overlay -------------------- */
@@ -106,7 +116,7 @@ const VideoPlayerCompressModalV2 = ({
     handlePressEnd,
     handleHoverStart,
     handleHoverEnd,
-  } = useVideoControlsVisibility(isOpen, isPlaying, editor.isEditing);
+  } = useVideoControlsVisibility(isOpen, isPlaying, isEditing);
 
   /* -------------------- rename / flags -------------------- */
   const {
@@ -141,7 +151,7 @@ const VideoPlayerCompressModalV2 = ({
     isNewName ||
     rotation !== 0 ||
     showRenameModal ||
-    editor.isEditing;
+    isEditing;
 
   const {
     mode: autoPlayMode,
@@ -196,13 +206,13 @@ const VideoPlayerCompressModalV2 = ({
      VIDEO TAP BEHAVIOR
      ===================================================== */
 
-  const handleVideoTap = () => {
+  const handleVideoTap = useCallback(() => {
     if (wasLongPress.current) return;
     // The editor owns the timeline; a tap must not hide the pinned controls.
     // It does, however, drop the current event selection (and hide the
     // inspector), matching the "tap empty space to deselect" convention.
-    if (editor.isEditing) {
-      editor.select(null);
+    if (isEditing) {
+      select(null);
       return;
     }
 
@@ -213,7 +223,7 @@ const VideoPlayerCompressModalV2 = ({
       setShowControls(true);
       startHideTimer();
     }
-  };
+  }, [isEditing, select, showControls, clearHideTimer, setShowControls, startHideTimer, wasLongPress]);
 
   /* =====================================================
      ACTIONS
@@ -221,32 +231,37 @@ const VideoPlayerCompressModalV2 = ({
 
   // Navigation follows the live draft while editing so the Evt buttons land on
   // the events as you just edited them, not the saved/loaded positions.
-  const navEvents = editor.isEditing ? editor.draft : editor.events;
+  const navEvents = isEditing ? editor.draft : editor.events;
+
+  // The playhead changes on every tick; keep it in a ref so the navigation
+  // callbacks do not change identity (and re-bind the key listener) each tick.
+  const playheadRef = useRef(currentTime);
+  playheadRef.current = currentTime;
 
   /** Jump to the next event start after the playhead. */
   const nextEvent = useCallback(() => {
-    const next = navEvents.find(([start]) => start > currentTime + 0.05);
+    const next = navEvents.find(([start]) => start > playheadRef.current + 0.05);
     if (next) commitSeek(next[0]);
-  }, [navEvents, currentTime, commitSeek]);
+  }, [navEvents, commitSeek]);
 
   /** Jump to the previous event start before the playhead. */
   const prevEvent = useCallback(() => {
     let candidate: number | null = null;
     for (const [start] of navEvents) {
-      if (start < currentTime - 0.05) candidate = start;
+      if (start < playheadRef.current - 0.05) candidate = start;
       else break;
     }
     if (candidate !== null) commitSeek(candidate);
-  }, [navEvents, currentTime, commitSeek]);
+  }, [navEvents, commitSeek]);
 
-  const handleRotation = () => {
+  const handleRotation = useCallback(() => {
     const currRotation = (rotation + 90) % 360;
     setRotation(currRotation);
     setisRotation(true);
     if (currRotation === 0) {
       setisRotation(false);
     }
-  };
+  }, [rotation]);
 
   /**
    * Done in edit mode is terminal: it always confirms, then saves and closes the
@@ -257,15 +272,15 @@ const VideoPlayerCompressModalV2 = ({
   const requestCommit = useCallback(() => {
     // Nothing to save or apply: skip the confirmation and just leave the editor
     // (rotation alone is discarded without a rename).
-    if (!editor.isDirty && !isNewName) {
-      editor.cancel();
+    if (!isDirty && !isNewName) {
+      cancel();
       return;
     }
     setPendingCommit({
       newName: isNewName ? newName : "",
       rotation: isNewName ? rotation : 0,
     });
-  }, [editor, isNewName, newName, rotation]);
+  }, [isDirty, cancel, isNewName, newName, rotation]);
 
   const runCommit = useCallback(async () => {
     const action = pendingCommit;
@@ -295,10 +310,69 @@ const VideoPlayerCompressModalV2 = ({
    */
   const exitEditor = useCallback(() => {
     requestDiscard(() => {
-      editor.cancel();
+      cancel();
       resetReviewMarks();
     });
-  }, [requestDiscard, editor, resetReviewMarks]);
+  }, [requestDiscard, cancel, resetReviewMarks]);
+
+  /** Close/exit from the right-hand control column. */
+  const handleClose = useCallback(() => {
+    // While editing, the close action exits the editor first.
+    if (isEditing) {
+      exitEditor();
+      return;
+    }
+    onClose(disqualified, file.path, isNewName, newName, rotation);
+  }, [
+    isEditing,
+    exitEditor,
+    onClose,
+    disqualified,
+    file.path,
+    isNewName,
+    newName,
+    rotation,
+  ]);
+
+  /** Toggle the event editor from the actions flyout. */
+  const handleEditEvents = useCallback(() => {
+    if (isEditing) {
+      exitEditor();
+    } else {
+      // Entering the editor pauses playback so the playhead is stable
+      // while you line up event edges.
+      if (isPlaying) togglePlay();
+      enter();
+    }
+  }, [isEditing, exitEditor, isPlaying, togglePlay, enter]);
+
+  /** Open the revert-to-loaded confirmation. */
+  const handleRevert = useCallback(() => {
+    setPendingRevert(true);
+  }, []);
+
+  /* -------------------- confirmation dialog handlers -------------------- */
+  const handleDiscardConfirm = useCallback(() => {
+    const action = discardAction;
+    setDiscardAction(null);
+    action?.();
+  }, [discardAction]);
+  const handleDiscardCancel = useCallback(() => {
+    setDiscardAction(null);
+  }, []);
+  const handleRevertConfirm = useCallback(() => {
+    setPendingRevert(false);
+    revert();
+  }, [revert]);
+  const handleRevertCancel = useCallback(() => {
+    setPendingRevert(false);
+  }, []);
+  const handleCommitConfirm = useCallback(() => {
+    void runCommit();
+  }, [runCommit]);
+  const handleCommitCancel = useCallback(() => {
+    setPendingCommit(null);
+  }, []);
 
   /* =====================================================
      BACK BUTTON
@@ -325,7 +399,7 @@ const VideoPlayerCompressModalV2 = ({
     }
     // Back mirrors the editor's Cancel: leave the editor, confirming first when
     // the draft differs from the saved highlights, rather than closing the player.
-    if (editor.isEditing) {
+    if (isEditing) {
       exitEditor();
       return;
     }
@@ -335,7 +409,7 @@ const VideoPlayerCompressModalV2 = ({
     discardAction,
     pendingCommit,
     pendingRevert,
-    editor,
+    isEditing,
     file.path,
     newName,
     handleRenameCancel,
@@ -349,26 +423,18 @@ const VideoPlayerCompressModalV2 = ({
      KEYBOARD LISTENER
      ===================================================== */
 
-  // Destructured so the memo deps are the stable callbacks, not the whole
-  // (per-render) editor object.
-  const {
-    isEditing: isEditingHighlights,
-    setEdgeToPlayhead,
-    deleteSelected,
-  } = editor;
-
   // Stable identity so the document keydown listener is not re-bound on every
   // playhead update.
   const eventEditorShortcuts = useMemo(
     () =>
-      isEditingHighlights && !discardAction
+      isEditing && !discardAction
         ? {
             onSetIn: () => { setEdgeToPlayhead("start"); },
             onSetOut: () => { setEdgeToPlayhead("end"); },
             onDelete: deleteSelected,
           }
         : undefined,
-    [isEditingHighlights, discardAction, setEdgeToPlayhead, deleteSelected]
+    [isEditing, discardAction, setEdgeToPlayhead, deleteSelected]
   );
 
   useVideoKeyboard({
@@ -468,13 +534,13 @@ const VideoPlayerCompressModalV2 = ({
       />
 
       {/* TIMELINE — the editor bar replaces the scrub bar while editing */}
-      {editor.isEditing ? (
+      {isEditing ? (
         <EventEditorBar
           events={editor.draft}
           duration={duration}
           currentTime={currentTime}
           selectedIndex={editor.selectedIndex}
-          onSelect={editor.select}
+          onSelect={select}
           onSeek={commitSeek}
           onBeginChange={editor.beginChange}
           onPreviewChange={editor.previewChange}
@@ -497,7 +563,7 @@ const VideoPlayerCompressModalV2 = ({
       )}
 
       {/* EDIT TOOLBAR + SELECTED-EVENT INSPECTOR */}
-      {editor.isEditing && (
+      {isEditing && (
         <>
           <EventEditToolbar
             count={editor.draft.length}
@@ -512,7 +578,7 @@ const VideoPlayerCompressModalV2 = ({
             onAdd={editor.addAtPlayhead}
             onUndo={editor.undo}
             onRedo={editor.redo}
-            onRevert={() => { setPendingRevert(true); }}
+            onRevert={handleRevert}
             onRotate={handleRotation}
             onOpenRename={openRenameModal}
             onCancel={exitEditor}
@@ -522,8 +588,8 @@ const VideoPlayerCompressModalV2 = ({
             span={editor.selectedSpan}
             currentTime={currentTime}
             onNudge={editor.nudgeSelected}
-            onSetToPlayhead={editor.setEdgeToPlayhead}
-            onDelete={editor.deleteSelected}
+            onSetToPlayhead={setEdgeToPlayhead}
+            onDelete={deleteSelected}
           />
         </>
       )}
@@ -550,27 +616,11 @@ const VideoPlayerCompressModalV2 = ({
         onOpenRename={openRenameModal}
         onToggleDisqualified={handleDisqualified}
         onRotate={handleRotation}
-        onClose={() => {
-          // While editing, the close action exits the editor first.
-          if (editor.isEditing) {
-            exitEditor();
-            return;
-          }
-          onClose(disqualified, file.path, isNewName, newName, rotation);
-        }}
+        onClose={handleClose}
         quality={quality}
         onChangeQuality={selectQuality}
-        onEditEvents={() => {
-          if (editor.isEditing) {
-            exitEditor();
-          } else {
-            // Entering the editor pauses playback so the playhead is stable
-            // while you line up event edges.
-            if (isPlaying) togglePlay();
-            editor.enter();
-          }
-        }}
-        isEditingEvents={editor.isEditing}
+        onEditEvents={handleEditEvents}
+        isEditingEvents={isEditing}
       />
 
       {/* RENAME MODAL */}
@@ -584,58 +634,17 @@ const VideoPlayerCompressModalV2 = ({
         />
       )}
 
-      {/* DISCARD-EDITS CONFIRM (player-styled, on top of the editor) */}
-      {discardAction && (
-        <ConfirmDialog
-          title="Discard event changes?"
-          description="Your edits to the events have not been saved and will be lost."
-          confirmLabel="Discard"
-          destructive
-          onConfirm={() => {
-            const action = discardAction;
-            setDiscardAction(null);
-            action();
-          }}
-          onCancel={() => { setDiscardAction(null); }}
-        />
-      )}
-
-      {/* REVERT CONFIRM (edit mode): discard every edit back to the events
-          loaded from the embedded tag / sidecar. */}
-      {pendingRevert && (
-        <ConfirmDialog
-          title="Revert event changes?"
-          description="All event edits will be discarded and restored to the state loaded from the video."
-          confirmLabel="Revert"
-          destructive
-          onConfirm={() => {
-            setPendingRevert(false);
-            editor.revert();
-          }}
-          onCancel={() => { setPendingRevert(false); }}
-        />
-      )}
-
-      {/* DONE CONFIRM (edit mode): save + optional rename, then close the player.
-          A rename makes it terminal (rotate + move into done/), so the copy and
-          the commit differ from a plain in-place event save. */}
-      {pendingCommit && (
-        <ConfirmDialog
-          title={
-            pendingCommit.newName
-              ? "Save events, rotate and move to Done?"
-              : "Save event changes?"
-          }
-          description={
-            pendingCommit.newName
-              ? "The events will be modified and embedded, the video rotated if set, and the file moved into the done folder."
-              : "The events will be modified and embedded in the video."
-          }
-          confirmLabel={pendingCommit.newName ? "Save & Done" : "Save"}
-          onConfirm={() => { void runCommit(); }}
-          onCancel={() => { setPendingCommit(null); }}
-        />
-      )}
+      <PlayerConfirmDialogs
+        discardAction={discardAction}
+        onDiscardConfirm={handleDiscardConfirm}
+        onDiscardCancel={handleDiscardCancel}
+        pendingRevert={pendingRevert}
+        onRevertConfirm={handleRevertConfirm}
+        onRevertCancel={handleRevertCancel}
+        pendingCommit={pendingCommit}
+        onCommitConfirm={handleCommitConfirm}
+        onCommitCancel={handleCommitCancel}
+      />
     </div>
   );
 };

@@ -35,26 +35,26 @@ export function useVideoRename(fileName: string) {
     [tempName, fileName]
   );
 
-  const handleRenameDefault = () => {
+  const handleRenameDefault = useCallback(() => {
     setNewname("");
     setisNewname(false);
     setShowRenameModal(false);
-  };
+  }, []);
 
   const handleRenameCancel = useCallback(() => {
     setShowRenameModal(false);
   }, []);
 
-  const openRenameModal = () => {
+  const openRenameModal = useCallback(() => {
     setTempName(newName);
     setShowRenameModal(true);
-  };
+  }, [newName]);
 
-  const handleDisqualified = () => {
+  const handleDisqualified = useCallback(() => {
     setisNewname(false);
     setNewname("");
-    setDisqualified(!disqualified);
-  };
+    setDisqualified((d) => !d);
+  }, []);
 
   /** Clear every mark/dialog state — used when the player switches clips. */
   const resetRename = useCallback(() => {

@@ -91,6 +91,10 @@ export function useVideoEventEditor({
   const nextIdRef = useRef(1);
   const itemsRef = useRef<EditableEvent[]>([]);
   const interactionSnapshot = useRef<EditableEvent[] | null>(null);
+  // The playhead changes on every tick; read it through a ref from callbacks
+  // that should not change identity as playback advances.
+  const currentTimeRef = useRef(currentTime);
+  currentTimeRef.current = currentTime;
 
   const draft = useMemo(() => items.map((item) => item.span), [items]);
 
@@ -271,9 +275,9 @@ export function useVideoEventEditor({
    * the 1s grid and nudged right, if needed, so the left keeps its 1s floor.
    */
   const addAtPlayhead = useCallback(() => {
-    const max = duration > 0 ? duration : currentTime + NEW_EVENT_SECONDS;
+    const max = duration > 0 ? duration : currentTimeRef.current + NEW_EVENT_SECONDS;
     const upper = Math.max(0, max - MIN_EVENT_SECONDS);
-    const play = clamp(Math.round(currentTime), 0, upper);
+    const play = clamp(Math.round(currentTimeRef.current), 0, upper);
 
     // The shared edge where two events touch is ambiguous to split: whichever
     // neighbour is treated as the host, the trim can collapse the other one.
@@ -323,7 +327,7 @@ export function useVideoEventEditor({
     }
 
     commit([...next, newItem], newItem.id);
-  }, [commit, currentTime, duration, isStickingPoint, makeItem]);
+  }, [commit, duration, isStickingPoint, makeItem]);
 
   /** Whether the "+ Event" action is allowed at the current playhead. */
   const canAddAtPlayhead = useMemo(() => {
@@ -387,9 +391,11 @@ export function useVideoEventEditor({
     (edge: "start" | "end") => {
       const span = readSelectedSpan();
       if (!span) return;
-      setSelectedSpan(edge === "start" ? [currentTime, span[1]] : [span[0], currentTime]);
+      setSelectedSpan(
+        edge === "start" ? [currentTimeRef.current, span[1]] : [span[0], currentTimeRef.current]
+      );
     },
-    [currentTime, readSelectedSpan, setSelectedSpan]
+    [readSelectedSpan, setSelectedSpan]
   );
 
   /* -------------------- live drag (one undo step for the gesture) -------------------- */

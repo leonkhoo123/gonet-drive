@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { Check, Plus, Redo2, RotateCcw, RotateCw, TextCursorInput, Undo2, X } from "lucide-react";
 import {
@@ -17,7 +18,7 @@ import type { EventEditToolbarProps } from "./types";
  * cancel, save), the event count, and the "Review" box (rotate / rename) styled
  * like the edit timeline so the two columns frame the video without shouting.
  */
-export function EventEditToolbar({
+export const EventEditToolbar = memo(function EventEditToolbar({
   count,
   isSaving,
   canUndo,
@@ -173,4 +174,4 @@ export function EventEditToolbar({
       </div>
     </div>
   );
-}
+});

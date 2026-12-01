@@ -52,7 +52,7 @@ export function useLongPressSpeed({
     setIsBurst(false);
   }, [videoRef]);
 
-  const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+  const handleTouchStart = useCallback((e: TouchEvent<HTMLDivElement>) => {
     if (e.touches.length !== 1) return;
     // Leave the bottom strip (progress bar) and controls alone.
     if (e.touches[0].clientY > window.innerHeight - 100) return;
@@ -73,9 +73,9 @@ export function useLongPressSpeed({
       video.playbackRate = burstRate;
       setIsBurst(true);
     }, LONG_PRESS_DELAY);
-  };
+  }, [clearTimer, videoRef, burstRate]);
 
-  const handleTouchMove = (e: TouchEvent<HTMLDivElement>) => {
+  const handleTouchMove = useCallback((e: TouchEvent<HTMLDivElement>) => {
     if (startX.current === null || startY.current === null) return;
     const dx = e.touches[0].clientX - startX.current;
     const dy = e.touches[0].clientY - startY.current;
@@ -84,15 +84,15 @@ export function useLongPressSpeed({
       // A drag is not a long press: cancel an arming burst.
       if (!active.current) clearTimer();
     }
-  };
+  }, [clearTimer]);
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = useCallback(() => {
     clearTimer();
     startX.current = null;
     startY.current = null;
     moved.current = false;
     stopBurst();
-  };
+  }, [clearTimer, stopBurst]);
 
   return {
     isBurst,

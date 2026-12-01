@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MIN_EVENT_SECONDS } from "@/hooks/useVideoPlayerV2/useVideoEventEditor";
 import {
   EventRail,
@@ -43,7 +43,7 @@ const sameWindow = (a: ViewWindow, b: ViewWindow): boolean =>
  * magnetically to nearby edges. All input uses Pointer Events (mouse/touch/pen
  * share one path) and `touch-action: none` stops the page from scrolling.
  */
-export function EventEditorBar({
+export const EventEditorBar = memo(function EventEditorBar({
   events,
   duration,
   currentTime,
@@ -300,4 +300,4 @@ export function EventEditorBar({
       <TimelinePlayhead duration={duration} progressPct={progressPct} />
     </div>
   );
-}
+});
