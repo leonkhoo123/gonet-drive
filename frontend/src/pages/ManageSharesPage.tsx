@@ -69,7 +69,7 @@ export default function ManageSharesPage() {
   const [shareToDelete, setShareToDelete] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const { healthData, isWsConnected, isHealthConnected, isHealthLoading } = useAppHealth();
+  const { healthData, isWsConnected, isHealthConnected } = useAppHealth();
 
   useEffect(() => {
     const fetchStorage = async () => {
@@ -171,7 +171,6 @@ export default function ManageSharesPage() {
           isWsConnected={isWsConnected}
           isHealthConnected={isHealthConnected}
           titleName={healthData?.service_name}
-          isTitleLoading={isHealthLoading}
           storageUsage={storageUsage}
         />
 

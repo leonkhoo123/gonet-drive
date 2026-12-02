@@ -34,7 +34,7 @@ import { usePinnedFolders } from "@/hooks/usePinnedFolders";
 export default function HomePage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(window.innerWidth >= 1024);
 
-  const { healthData, isWsConnected, isHealthConnected, isHealthLoading } = useAppHealth();
+  const { healthData, isWsConnected, isHealthConnected } = useAppHealth();
   
   const {
     items,
@@ -185,7 +185,6 @@ export default function HomePage() {
           isWsConnected={isWsConnected}
           isHealthConnected={isHealthConnected}
           titleName={healthData?.service_name}
-          isTitleLoading={isHealthLoading}
           storageUsage={items?.storage}
           pinnedFolders={pinnedFolders}
           isPinnedEditMode={isPinnedEditMode}

@@ -9,8 +9,6 @@ import VersionTag from "@/components/custom/versionTag";
 import OtpInput from 'react-otp-input';
 import { useTheme } from "@/components/theme-provider";
 import { Logo } from "@/components/Logo";
-import { ServerNameText } from "@/components/ServerNameText";
-import { useAppHealth } from "@/hooks/useAppHealth";
 import { ShareModeToggle } from "@/components/share/ShareModeToggle";
 
 interface ApiError {
@@ -38,8 +36,17 @@ export default function ShareVerifyPage() {
   const [pin, setPin] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [shareNotFound, setShareNotFound] = useState(false);
-  const { healthData, isHealthLoading } = useAppHealth();
+  const [serverName, setServerName] = useState("Go File Server");
   const { setTheme } = useTheme();
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((res) => res.json())
+      .then((data: { service_name?: string }) => {
+        if (data.service_name) setServerName(data.service_name);
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (!sessionStorage.getItem("share_theme_toggled")) {
@@ -117,7 +124,7 @@ export default function ShareVerifyPage() {
             <Logo className="w-12 h-12 object-contain" />
           </div>
           <h1 className="text-4xl font-bold tracking-tight text-foreground mb-4">
-            <ServerNameText name={healthData?.service_name} loading={isHealthLoading} fallback="Go File Server" />
+            {serverName}
           </h1>
           <p className="text-lg text-muted-foreground leading-relaxed">
             This link is password-protected. Enter the PIN to access the shared files.
@@ -155,7 +162,7 @@ export default function ShareVerifyPage() {
             <Logo className="w-12 h-12 object-contain" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground mb-2">
-            <ServerNameText name={healthData?.service_name} loading={isHealthLoading} fallback="Go File Server" />
+            {serverName}
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed max-w-xs mx-auto mb-5">
             This link is password-protected. Enter the PIN to access the shared files.

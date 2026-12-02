@@ -9,8 +9,6 @@ import { toast } from 'sonner';
 import axios from 'axios';
 import { Eye, EyeOff, ArrowRight, Shield, Fingerprint, User, Lock, Loader2 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { ServerNameText } from '@/components/ServerNameText';
-import { useAppHealth } from '@/hooks/useAppHealth';
 import VersionTag from '@/components/custom/versionTag';
 
 const SetupPage: React.FC = () => {
@@ -20,7 +18,7 @@ const SetupPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isChecking, setIsChecking] = useState(true);
-  const { healthData, isHealthLoading } = useAppHealth();
+  const [serverName] = useState('GoNet Drive');
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmPasswordRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -108,7 +106,7 @@ const SetupPage: React.FC = () => {
             <Logo className="w-12 h-12 object-contain" />
           </div>
           <h1 className="text-4xl font-bold tracking-tight text-foreground mb-4">
-            <ServerNameText name={healthData?.service_name} loading={isHealthLoading} />
+            {serverName}
           </h1>
           <p className="text-lg text-muted-foreground leading-relaxed">
             Create your administrator account to get started.
@@ -134,7 +132,7 @@ const SetupPage: React.FC = () => {
             <Logo className="w-12 h-12 object-contain" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground mb-2">
-            <ServerNameText name={healthData?.service_name} loading={isHealthLoading} />
+            {serverName}
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed max-w-xs mx-auto">
             Create your administrator account to get started.

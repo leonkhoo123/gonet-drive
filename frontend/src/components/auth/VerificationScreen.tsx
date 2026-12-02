@@ -1,24 +1,60 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { ServerNameText } from '@/components/ServerNameText';
 import { useAppHealthContext } from '@/context/AppHealthContext';
 
 interface VerificationScreenProps {
   subtitle?: string;
+  /** Called once the logo and server name have been shown for the brand hold. */
+  onReady?: () => void;
 }
+
+// How long the loaded logo + server name are shown before entering the app.
+const BRAND_HOLD_MS = 500;
 
 let hasAnimated = false;
 
 export function VerificationScreen({
   subtitle = "Verifying your session...",
+  onReady,
 }: VerificationScreenProps) {
   const { healthData, isHealthLoading } = useAppHealthContext();
+  const [logoLoaded, setLogoLoaded] = useState(false);
   const [shouldAnimate] = useState(() => {
     if (hasAnimated) return false;
     hasAnimated = true;
     return true;
   });
+
+  const isReady = logoLoaded && !isHealthLoading;
+
+  // Safety net: never keep the spinner forever if the logo cannot load.
+  useEffect(() => {
+    if (logoLoaded) return;
+    const timer = setTimeout(() => { setLogoLoaded(true); }, 3000);
+    return () => { clearTimeout(timer); };
+  }, [logoLoaded]);
+
+  useEffect(() => {
+    if (!isReady || !onReady) return;
+    const timer = setTimeout(onReady, BRAND_HOLD_MS);
+    return () => { clearTimeout(timer); };
+  }, [isReady, onReady]);
+
+  if (!isReady) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-primary/5 via-background to-primary/10">
+        <Loader2 className="h-10 w-10 animate-spin text-primary" aria-label="Loading" />
+        {/* Preload the logo so it is ready the moment the brand is shown. */}
+        <div className="hidden" aria-hidden="true">
+          <Logo
+            onLoad={() => { setLogoLoaded(true); }}
+            onError={() => { setLogoLoaded(true); }}
+          />
+        </div>
+      </div>
+    );
+  }
 
   const logoAnim = shouldAnimate ? 'animate-in fade-in zoom-in duration-500' : '';
   const titleAnim = shouldAnimate ? 'animate-in fade-in slide-in-from-bottom-2 duration-500' : '';
@@ -39,7 +75,7 @@ export function VerificationScreen({
           </div>
 
           <h1 className={`text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-6 ${titleAnim}`}>
-            <ServerNameText name={healthData?.service_name} loading={isHealthLoading} />
+            {healthData?.service_name ?? 'GoNet Drive'}
           </h1>
 
           <div className={`flex items-center justify-center gap-3 text-muted-foreground ${subtitleAnim}`}>

@@ -13,9 +13,7 @@ import VersionTag from '@/components/custom/versionTag';
 import axios from 'axios';
 import { Eye, EyeOff, ArrowRight, Shield, Fingerprint, User, Lock, Loader2, Sun, Moon } from 'lucide-react';
 import { Logo } from '@/components/Logo';
-import { ServerNameText } from '@/components/ServerNameText';
 import { useTheme } from '@/components/theme-provider';
-import { useAppHealth } from '@/hooks/useAppHealth';
 import OtpCodeInput from '@/pages/login/OtpCodeInput';
 import MfaSetupPanel from '@/pages/login/MfaSetupPanel';
 
@@ -35,6 +33,7 @@ const LoginPage: React.FC = () => {
   const [secretCopied, setSecretCopied] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
   const [recoveryCodesCopied, setRecoveryCodesCopied] = useState(false);
+  const [serverName, setServerName] = useState('GoNet Drive');
   const [isLoading, setIsLoading] = useState(false);
   const [step, setStep] = useState<Step>('login');
   const [animating, setAnimating] = useState(false);
@@ -42,7 +41,6 @@ const LoginPage: React.FC = () => {
     () => window.matchMedia("(prefers-color-scheme: dark)").matches
   );
   const { theme, setTheme } = useTheme();
-  const { healthData, isHealthLoading } = useAppHealth();
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -59,6 +57,15 @@ const LoginPage: React.FC = () => {
 
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then((data: { service_name?: string }) => {
+        if (data.service_name) setServerName(data.service_name);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const transitionTo = useCallback((nextStep: Step) => {
     setAnimating(true);
@@ -280,7 +287,7 @@ const LoginPage: React.FC = () => {
             <Logo className="w-12 h-12 object-contain" />
           </div>
           <h1 className="text-4xl font-bold tracking-tight text-foreground mb-4">
-            <ServerNameText name={healthData?.service_name} loading={isHealthLoading} />
+            {serverName}
           </h1>
           <p className="text-lg text-muted-foreground leading-relaxed">
             Your personal cloud storage. Secure, fast, and always within reach.
@@ -336,7 +343,7 @@ const LoginPage: React.FC = () => {
             <Logo className="w-12 h-12 object-contain" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground mb-2">
-            <ServerNameText name={healthData?.service_name} loading={isHealthLoading} />
+            {serverName}
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed max-w-xs mx-auto mb-5">
             Your personal cloud storage. Secure, fast, and always within reach.

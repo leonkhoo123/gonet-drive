@@ -28,6 +28,8 @@ export function AppHealthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (healthData?.service_name) {
       document.title = healthData.service_name;
+    } else {
+      document.title = "GoNet Drive";
     }
   }, [healthData?.service_name]);
 

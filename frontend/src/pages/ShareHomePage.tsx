@@ -34,7 +34,6 @@ import { useTheme } from "@/components/theme-provider";
 
 import { ShareModeToggle } from "@/components/share/ShareModeToggle";
 import { Logo } from "@/components/Logo";
-import { ServerNameText } from "@/components/ServerNameText";
 
 export default function ShareHomePage() {
   const { id } = useParams<{ id: string }>();
@@ -42,7 +41,7 @@ export default function ShareHomePage() {
 
   const [authority, setAuthority] = useState<string | null>(null);
 
-  const { healthData, isWsConnected, isHealthConnected, isHealthLoading } = useAppHealth();
+  const { healthData, isWsConnected, isHealthConnected } = useAppHealth();
 
   const { setTheme } = useTheme();
 
@@ -233,9 +232,7 @@ export default function ShareHomePage() {
           <div className="h-14 border-b flex items-center justify-between px-4 bg-gradient-to-r from-background via-primary/[0.02] to-background shrink-0 z-10">
             <div className="flex items-center gap-2">
               <Logo className="w-7 h-7 object-contain shrink-0" />
-              <h1 className="text-lg font-bold text-foreground tracking-tight">
-                <ServerNameText name={healthData?.service_name} loading={isHealthLoading} />
-              </h1>
+              <h1 className="text-lg font-bold text-foreground tracking-tight">{healthData?.service_name ?? "GoNet Drive"}</h1>
             </div>
             <div className="flex items-center gap-2">
               <div className="flex flex-col gap-1 items-end">

@@ -4,9 +4,11 @@ import { useState } from 'react'
 interface LogoProps {
   src?: string
   className?: string
+  onLoad?: () => void
+  onError?: () => void
 }
 
-export function Logo({ src, className = '' }: LogoProps) {
+export function Logo({ src, className = '', onLoad, onError }: LogoProps) {
   const [hasError, setHasError] = useState(false)
 
   if (hasError) {
@@ -18,7 +20,11 @@ export function Logo({ src, className = '' }: LogoProps) {
       src={src ?? `${getConfig().apiBaseUrl}/config/logo`}
       alt="Logo"
       className={className}
-      onError={() => { setHasError(true); }}
+      onLoad={onLoad}
+      onError={() => {
+        setHasError(true)
+        onError?.();
+      }}
     />
   )
 }
