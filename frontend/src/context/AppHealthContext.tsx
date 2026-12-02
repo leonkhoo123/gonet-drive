@@ -6,6 +6,7 @@ interface AppHealthContextProps {
   healthData: HealthResponse | null;
   isWsConnected: boolean;
   isHealthConnected: boolean;
+  isHealthLoading: boolean;
   refreshHealth: () => Promise<void>;
 }
 
@@ -15,18 +16,18 @@ export function AppHealthProvider({ children }: { children: ReactNode }) {
   const [healthData, setHealthData] = useState<HealthResponse | null>(null);
   const [isWsConnected, setIsWsConnected] = useState(false);
   const [isHealthConnected, setIsHealthConnected] = useState(false);
+  const [isHealthLoading, setIsHealthLoading] = useState(true);
 
   const performHealthCheck = async () => {
     const isHealthy = await checkHealth();
     setHealthData(isHealthy);
     setIsHealthConnected(isHealthy !== null);
+    setIsHealthLoading(false);
   };
 
   useEffect(() => {
     if (healthData?.service_name) {
       document.title = healthData.service_name;
-    } else {
-      document.title = "GoNet Drive";
     }
   }, [healthData?.service_name]);
 
@@ -49,7 +50,7 @@ export function AppHealthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AppHealthContext value={{ healthData, isWsConnected, isHealthConnected, refreshHealth: performHealthCheck }}>
+    <AppHealthContext value={{ healthData, isWsConnected, isHealthConnected, isHealthLoading, refreshHealth: performHealthCheck }}>
       {children}
     </AppHealthContext>
   );

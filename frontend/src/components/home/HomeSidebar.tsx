@@ -15,6 +15,7 @@ import {
 import { useNavigate, useLocation } from "react-router-dom";
 import { decodeUrlToPath, encodePathToUrl } from "@/utils/utils";
 import { Logo } from "@/components/Logo";
+import { ServerNameText } from "@/components/ServerNameText";
 import type { PinnedFolder } from "@/api/api-pinned";
 
 function StorageIndicator({ 
@@ -115,6 +116,7 @@ interface HomeSidebarProps {
   isWsConnected: boolean;
   isHealthConnected: boolean;
   titleName?: string;
+  isTitleLoading?: boolean;
   storageUsage?: StorageUsageResponse;
   pinnedFolders?: PinnedFolder[];
   isPinnedEditMode?: boolean;
@@ -126,7 +128,7 @@ interface HomeSidebarProps {
 // eslint-disable-next-line @typescript-eslint/no-empty-function
 const noop = () => {};
 
-export default function HomeSidebar({ isOpen, onClose, isWsConnected, isHealthConnected, titleName, storageUsage, pinnedFolders = [], isPinnedEditMode = false, onTogglePinnedEditMode = noop, onUnpinFolder = noop, onReorderPinned = noop }: HomeSidebarProps) {
+export default function HomeSidebar({ isOpen, onClose, isWsConnected, isHealthConnected, titleName, isTitleLoading = false, storageUsage, pinnedFolders = [], isPinnedEditMode = false, onTogglePinnedEditMode = noop, onUnpinFolder = noop, onReorderPinned = noop }: HomeSidebarProps) {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -232,7 +234,9 @@ export default function HomeSidebar({ isOpen, onClose, isWsConnected, isHealthCo
               onClick={() => { handleNavigate("/home"); }}
             >
               <Logo className="w-8 h-8 object-contain shrink-0" />
-              <h1 className="text-xl font-bold text-foreground tracking-tight">{titleName ?? "GoNet Drive"}</h1>
+              <h1 className="text-xl font-bold text-foreground tracking-tight">
+                <ServerNameText name={titleName} loading={isTitleLoading} />
+              </h1>
             </div>
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="icon" className="lg:hidden h-12 w-12 text-muted-foreground hover:text-foreground shrink-0" onClick={onClose}>

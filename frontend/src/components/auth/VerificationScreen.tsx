@@ -1,39 +1,24 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Logo } from '@/components/Logo';
+import { ServerNameText } from '@/components/ServerNameText';
+import { useAppHealthContext } from '@/context/AppHealthContext';
 
 interface VerificationScreenProps {
   subtitle?: string;
 }
 
 let hasAnimated = false;
-let cachedServerName = '';
-let cachedServerNameLoaded = false;
 
 export function VerificationScreen({
   subtitle = "Verifying your session...",
 }: VerificationScreenProps) {
-  const [serverName, setServerName] = useState(
-    cachedServerNameLoaded ? cachedServerName : 'GoNet Drive'
-  );
+  const { healthData, isHealthLoading } = useAppHealthContext();
   const [shouldAnimate] = useState(() => {
     if (hasAnimated) return false;
     hasAnimated = true;
     return true;
   });
-
-  useEffect(() => {
-    if (cachedServerNameLoaded) return;
-    void fetch('/api/health')
-      .then(res => res.json() as Promise<{ service_name?: string }>)
-      .then(data => {
-        const name = data.service_name ?? 'GoNet Drive';
-        cachedServerName = name;
-        cachedServerNameLoaded = true;
-        setServerName(name);
-      })
-      .catch(() => { cachedServerNameLoaded = true; });
-  }, []);
 
   const logoAnim = shouldAnimate ? 'animate-in fade-in zoom-in duration-500' : '';
   const titleAnim = shouldAnimate ? 'animate-in fade-in slide-in-from-bottom-2 duration-500' : '';
@@ -54,7 +39,7 @@ export function VerificationScreen({
           </div>
 
           <h1 className={`text-3xl sm:text-4xl font-bold tracking-tight text-foreground mb-6 ${titleAnim}`}>
-            {serverName}
+            <ServerNameText name={healthData?.service_name} loading={isHealthLoading} />
           </h1>
 
           <div className={`flex items-center justify-center gap-3 text-muted-foreground ${subtitleAnim}`}>
