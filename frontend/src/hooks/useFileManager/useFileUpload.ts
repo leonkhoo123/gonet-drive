@@ -52,7 +52,29 @@ export function useFileUpload(handleThrottledRefresh: (targetDir?: string) => vo
       });
 
       try {
+        let waitingForServer = false;
         await uploadFile(target, file, (progressEvent: UploadProgressEvent) => {
+          // Once the last chunk is sent the server still needs to combine all
+          // chunks into the final file. Show a waiting state instead of
+          // leaving the operation stuck at 100% "in progress".
+          if (progressEvent.processing) {
+            if (!waitingForServer) {
+              waitingForServer = true;
+              addOrUpdateOperation({
+                opId: upload.id,
+                opType: 'upload',
+                opName: `Uploading ${upload.name}`,
+                opStatus: 'waiting',
+                destDir: target,
+                opPercentage: 100,
+                opSpeed: undefined,
+              });
+            }
+            return;
+          }
+
+          if (waitingForServer) return;
+
           if (progressEvent.total) {
             const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
             let speedText = progressEvent.rate ? `${formatBytes(progressEvent.rate)}/s` : '';

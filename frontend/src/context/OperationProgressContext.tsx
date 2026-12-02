@@ -41,7 +41,7 @@ export function OperationProgressProvider({ children }: { children: ReactNode })
 
             for (const opId in ops) {
                 const op = ops[opId];
-                if (op.opStatus === 'queued' || op.opStatus === 'starting' || op.opStatus === 'in-progress') {
+                if (op.opStatus === 'queued' || op.opStatus === 'starting' || op.opStatus === 'in-progress' || op.opStatus === 'waiting') {
                     pendingCount++;
                     wsClient.send({ type: 'check_progress', opId });
                 }
@@ -59,7 +59,7 @@ export function OperationProgressProvider({ children }: { children: ReactNode })
                     const result: Record<string, OperationMessage> = {};
                     for (const key in prev) {
                         const op = prev[key];
-                        if (op.opStatus !== 'queued' && op.opStatus !== 'starting' && op.opStatus !== 'in-progress') {
+                        if (op.opStatus !== 'queued' && op.opStatus !== 'starting' && op.opStatus !== 'in-progress' && op.opStatus !== 'waiting') {
                             result[key] = op;
                         }
                     }

@@ -5,7 +5,7 @@ export interface OperationMessage {
     opId: string;
     opType: string; // 'copy' | 'move' | 'delete' | 'rename'
     opName?: string | null; // e.g. "Copying file name to destination"
-    opStatus: 'queued' | 'starting' | 'in-progress' | 'completed' | 'error' | 'aborted' | 'not_found';
+    opStatus: 'queued' | 'starting' | 'in-progress' | 'waiting' | 'completed' | 'error' | 'aborted' | 'not_found';
     opPercentage?: number | null;
     opSpeed?: string | null;
     opFileCount?: string | null;

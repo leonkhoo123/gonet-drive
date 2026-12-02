@@ -321,6 +321,9 @@ export interface UploadProgressEvent {
   rate?: number;
   estimated?: number;
   upload: boolean;
+  // True once the final chunk has been fully sent and the client is waiting
+  // for the server to combine all chunks into the final file.
+  processing?: boolean;
 }
 
 export const uploadControllers = new Map<string, AbortController>();
@@ -475,6 +478,14 @@ export const uploadFile = async (
                   ? (file.size - overallLoaded) / calculatedRate 
                   : 0;
 
+                // The last chunk's request body has been fully sent; the
+                // server is now combining chunks, which can take a while for
+                // large files. Surface that as a separate "waiting" phase.
+                const processing =
+                  chunkNumber === totalChunks &&
+                  progressEvent.total !== undefined &&
+                  progressEvent.loaded >= progressEvent.total;
+
                 onProgress({
                   loaded: overallLoaded,
                   total: file.size,
@@ -482,7 +493,8 @@ export const uploadFile = async (
                   bytes: progressEvent.bytes,
                   rate: calculatedRate,
                   estimated: calculatedEstimated,
-                  upload: true
+                  upload: true,
+                  processing
                 });
               }
             },

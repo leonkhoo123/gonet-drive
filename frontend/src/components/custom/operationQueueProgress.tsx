@@ -80,6 +80,7 @@ export function OperationQueueProgress() {
         const getStatusWeight = (status: string) => {
             switch (status) {
                 case 'in-progress': return 3;
+                case 'waiting': return 3;
                 case 'starting': return 2;
                 case 'queued': return 1;
                 default: return 0; // completed, error, etc
@@ -95,7 +96,7 @@ export function OperationQueueProgress() {
         return 0;
     });
 
-    const activeOps = opsList.filter(op => op.opStatus === 'in-progress' || op.opStatus === 'starting' || op.opStatus === 'queued');
+    const activeOps = opsList.filter(op => op.opStatus === 'in-progress' || op.opStatus === 'waiting' || op.opStatus === 'starting' || op.opStatus === 'queued');
     const hasActiveOps = activeOps.length > 0;
     const hasCompletedOps = opsList.some(op => op.opStatus === 'completed' || op.opStatus === 'error' || op.opStatus === 'aborted');
 
@@ -134,8 +135,14 @@ export function OperationQueueProgress() {
         switch (status) {
             case 'completed': return 'text-green-600';
             case 'error': return 'text-red-600';
+            case 'waiting': return 'text-primary';
             default: return 'text-muted-foreground';
         }
+    };
+
+    const getStatusLabel = (status: string) => {
+        if (status === 'waiting') return 'waiting...';
+        return status;
     };
 
     const getStatusBg = (status: string) => {
@@ -161,7 +168,7 @@ export function OperationQueueProgress() {
                         ) : (
                             <span className="text-sm capitalize truncate text-left">{op.opType}</span>
                         )}
-                        <span className={`text-xs capitalize text-left ${getStatusColor(op.opStatus)}`}>{op.opStatus}</span>
+                        <span className={`text-xs capitalize text-left ${getStatusColor(op.opStatus)}`}>{getStatusLabel(op.opStatus)}</span>
                     </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -175,7 +182,7 @@ export function OperationQueueProgress() {
                             <X className="w-3 h-3" />
                         </Button>
                     )}
-                    {(op.opStatus === 'in-progress' || op.opStatus === 'starting' || op.opStatus === 'queued') && (
+                    {(op.opStatus === 'in-progress' || op.opStatus === 'waiting' || op.opStatus === 'starting' || op.opStatus === 'queued') && (
                         <Button
                             variant="ghost"
                             size="icon"
@@ -209,15 +216,15 @@ export function OperationQueueProgress() {
                 </div>
             </div>
 
-            {op.opStatus === 'in-progress' && (
+            {(op.opStatus === 'in-progress' || op.opStatus === 'waiting') && (
                 <div className="flex flex-col gap-1 mt-2">
                     {op.opPercentage !== undefined && op.opPercentage !== null && (
                         <Progress value={op.opPercentage} className="h-1.5" />
                     )}
                     <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                        <span>{op.opFileCount ? `Files: ${op.opFileCount}` : ''}</span>
+                        <span>{op.opStatus === 'waiting' ? 'Combining file on server...' : (op.opFileCount ? `Files: ${op.opFileCount}` : '')}</span>
                         <div className="flex gap-2">
-                            <span>{op.opSpeed ?? ''}</span>
+                            <span>{op.opStatus === 'waiting' ? '' : (op.opSpeed ?? '')}</span>
                             <span>{op.opPercentage !== undefined && op.opPercentage !== null ? `${String(Math.round(op.opPercentage))}%` : ''}</span>
                         </div>
                     </div>
