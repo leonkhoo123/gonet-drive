@@ -300,7 +300,7 @@ export function useVideoEventEditor({
     // Never let the new event spill into a following event: cap its end at the
     // next event's start (the host itself is excluded).
     const nextBoundary = itemsRef.current.reduce<number | null>((acc, item) => {
-      if (host && item.id === host.id) return acc;
+      if (item.id === host?.id) return acc;
       if (item.span[0] < split) return acc;
       return acc === null || item.span[0] < acc ? item.span[0] : acc;
     }, null);

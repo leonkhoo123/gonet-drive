@@ -48,7 +48,7 @@ export default function HomeBreadcrumb({
   const swRegistrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
 
   const { updateServiceWorker } = useRegisterSW({
-    onRegistered(r) {
+    onRegisteredSW(_swUrl, r) {
       swRegistrationRef.current = r;
     },
   });

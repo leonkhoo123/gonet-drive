@@ -94,7 +94,7 @@ export function OperationProgressProvider({ children }: { children: ReactNode })
         setOperations(prev => {
             return Object.fromEntries(
                 Object.entries(prev).filter(([key]) => key !== opId)
-            ) as Record<string, OperationMessage>;
+            );
         });
     };
 

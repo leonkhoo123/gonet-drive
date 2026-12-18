@@ -34,7 +34,7 @@ export const SonnerToastCustom = (props: ToasterProps) => {
       position="bottom-center" 
       offset={100}
       duration={2500}
-      theme={theme as ToasterProps['theme']}
+      theme={theme}
       icons={{
         success: <SuccessIcon />,
         error: <ErrorIcon />,

@@ -74,7 +74,7 @@ export function useFindInFile({ draft, isEditing }: UseFindInFileOptions) {
     if (!textarea) return;
     const next = { width: textarea.clientWidth, height: textarea.clientHeight };
     setMirrorSize((prev) =>
-      prev && prev.width === next.width && prev.height === next.height ? prev : next,
+      prev?.width === next.width && prev.height === next.height ? prev : next,
     );
     if (mirror) {
       mirror.scrollTop = textarea.scrollTop;

@@ -138,7 +138,7 @@ class WebSocketClient {
     }
 
     public send(data: unknown) {
-        if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+        if (this.socket?.readyState === WebSocket.OPEN) {
             this.socket.send(JSON.stringify(data));
         } else {
             console.error('[WebSocket] Cannot send message, socket not connected');
