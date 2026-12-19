@@ -165,7 +165,7 @@ export default function PdfViewerModal({ file, isOpen, onClose }: PdfViewerModal
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col w-screen h-screen bg-background/95 backdrop-blur-sm animate-in fade-in duration-200 text-foreground">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[100] flex flex-col w-screen h-screen bg-background/95 backdrop-blur-sm animate-in fade-in duration-200 text-foreground">
       {/* Header */}
       <div className={`absolute top-0 left-0 w-full z-50 flex items-center justify-between px-4 py-3 border-b bg-background/80 backdrop-blur-sm transition-all duration-300 ease-in-out ${showControls ? 'translate-y-0 opacity-100' : '-translate-y-full opacity-0'}`}>
         <div className="flex items-center space-x-4 overflow-hidden flex-1">

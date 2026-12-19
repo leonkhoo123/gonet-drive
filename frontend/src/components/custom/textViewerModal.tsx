@@ -196,6 +196,7 @@ export default function TextViewerModal({ file, isOpen, onClose, editable = fals
     const handleFind = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         setSearchOpen(true);
       }
     };
@@ -336,6 +337,8 @@ export default function TextViewerModal({ file, isOpen, onClose, editable = fals
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
       className={cn(
         "fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200",
         isEditing ? "p-0" : "p-2 sm:p-4",

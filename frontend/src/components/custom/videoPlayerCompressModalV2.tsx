@@ -458,6 +458,7 @@ const VideoPlayerCompressModalV2 = ({
 
   return (
     <div
+      role="dialog" aria-modal="true"
       className="fixed inset-0 bg-black z-[100] select-none [-webkit-touch-callout:none]"
       onContextMenu={(e) => {
         // Disable the native menu for desktop right-click and mobile long press.

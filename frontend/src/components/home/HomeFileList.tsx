@@ -1,4 +1,4 @@
-import { Folder, UploadCloud, ArrowUp, ArrowDown, LayoutGrid, List } from "lucide-react";
+import { Folder, UploadCloud, ArrowUp, ArrowDown, LayoutGrid, List, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ItemsResponse, FileInterface } from "@/api/api-file";
@@ -26,6 +26,7 @@ import { FileListItem } from "./FileListItem";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { usePreferences } from "@/context/PreferencesContext";
 import { LongPressPreviewModal } from "@/components/custom/LongPressPreviewModal";
+import FileSearchBar from "./FileSearchBar";
 
 interface HomeFileListProps {
   isLoading: boolean;
@@ -60,6 +61,13 @@ interface HomeFileListProps {
   pinnedPaths?: Set<string>;
   onPinFolder?: (path: string) => void;
   onUnpinFolder?: (path: string) => void;
+  searchQuery: string;
+  searchCaseSensitive: boolean;
+  isSearchOpen: boolean;
+  onSearchOpen: () => void;
+  onSearchClose: () => void;
+  onSearchQueryChange: (value: string) => void;
+  onToggleSearchCaseSensitive: () => void;
 }
 
 import { Skeleton } from "@/components/ui/skeleton";
@@ -145,7 +153,15 @@ export default function HomeFileList({
   pinnedPaths,
   onPinFolder,
   onUnpinFolder,
+  searchQuery,
+  searchCaseSensitive,
+  isSearchOpen,
+  onSearchOpen,
+  onSearchClose,
+  onSearchQueryChange,
+  onToggleSearchCaseSensitive,
 }: HomeFileListProps) {
+  const isSearchActive = searchQuery !== "";
   const [openDropdownName, setOpenDropdownName] = useState<string | null>(null);
   const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
   const { viewMode, setViewMode } = usePreferences();
@@ -201,6 +217,19 @@ export default function HomeFileList({
   }, [items, setTransitioningFolder]);
 
   const displayItems = items;
+  const matchingCount = displayItems?.items?.length ?? 0;
+  const totalCount = displayItems?.count ?? (displayItems?.folder_count ?? 0) + (displayItems?.file_count ?? 0);
+  const footer = displayItems ? (
+    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[64px] md:min-h-[44px] border-t mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
+      {isSearchActive ? (
+        <span>{matchingCount} matching of {totalCount} item(s)</span>
+      ) : displayItems.folder_count !== undefined ? (
+        <span>{displayItems.folder_count} folder(s), {displayItems.file_count} file(s), total {displayItems.count} item(s)</span>
+      ) : (
+        <span>total {matchingCount} item(s)</span>
+      )}
+    </div>
+  ) : null;
 
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
 
@@ -208,7 +237,7 @@ export default function HomeFileList({
     if (scrollElement) {
       scrollElement.scrollTop = 0;
     }
-  }, [currentPath, scrollElement]);
+  }, [currentPath, scrollElement, searchQuery]);
 
   // Swipe-to-go-back: touch handlers on the scroll container
   const MIN_SWIPE_DISTANCE = 80;
@@ -283,10 +312,20 @@ export default function HomeFileList({
       {/* Content Layer - always visible underneath, dimmed during loading */}
       <div className={`min-h-full transition-opacity duration-300 ${isLoading ? 'opacity-40 pointer-events-none' : ''} ${swipeDir === 'right' ? 'animate-slide-out-right' : ''}`}>
         {isLoading && !displayItems?.items ? null : !displayItems?.items || displayItems.items.length === 0 ? (
-          <div className={`flex flex-col items-center justify-center h-full text-muted-foreground min-h-[50vh] transition-opacity duration-300 ${isLoading ? 'opacity-30 pointer-events-none' : 'opacity-60'}`}>
-            <Folder className="h-16 w-16 mb-4 opacity-20" />
-            <p>This folder is empty.</p>
-          </div>
+          <>
+            {isSearchActive ? (
+              <div className="flex flex-col items-center justify-center h-full text-muted-foreground min-h-[50vh] opacity-60">
+                <Search className="h-16 w-16 mb-4 opacity-20" />
+                <p>No items match &ldquo;{searchQuery}&rdquo;.</p>
+              </div>
+            ) : (
+              <div className={`flex flex-col items-center justify-center h-full text-muted-foreground min-h-[50vh] transition-opacity duration-300 ${isLoading ? 'opacity-30 pointer-events-none' : 'opacity-60'}`}>
+                <Folder className="h-16 w-16 mb-4 opacity-20" />
+                <p>This folder is empty.</p>
+              </div>
+            )}
+            {footer}
+          </>
         ) : (
             <div className={`transition-opacity duration-300 ${isLoading ? 'opacity-50 pointer-events-none' : ''}`}>
               {viewMode === 'grid' ? (
@@ -412,13 +451,7 @@ export default function HomeFileList({
               )}
             
             {/* Counts acting as spacer */}
-            <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[64px] md:min-h-[44px] border-t mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
-              {displayItems.folder_count !== undefined ? (
-                <span>{displayItems.folder_count} folder(s), {displayItems.file_count} file(s), total {displayItems.count} item(s)</span>
-              ) : (
-                <span>total {displayItems.items.length} item(s)</span>
-              )}
-            </div>
+            {footer}
           </div>
         )}
       </div>
@@ -444,7 +477,15 @@ export default function HomeFileList({
 
       {/* Table Header */}
       <div className="flex border-b font-semibold py-3 md:py-2 px-6 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent">
-        {viewMode === 'list' ? (
+        {isSearchOpen ? (
+          <FileSearchBar
+            query={searchQuery}
+            caseSensitive={searchCaseSensitive}
+            onQueryChange={onSearchQueryChange}
+            onToggleCaseSensitive={onToggleSearchCaseSensitive}
+            onClose={onSearchClose}
+          />
+        ) : viewMode === 'list' ? (
           <>
             <div 
               className="flex-1 text-left text-muted-foreground flex items-center cursor-pointer hover:text-foreground transition-colors group"
@@ -505,17 +546,30 @@ export default function HomeFileList({
             </DropdownMenu>
           </div>
         )}
-        <div className="md:hidden flex items-center justify-end pl-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={(e) => { e.stopPropagation(); setViewMode(viewMode === 'list' ? 'grid' : 'list'); }}
-            className="h-6 w-6 p-0 text-muted-foreground"
-            title={viewMode === 'list' ? "Switch to Grid View" : "Switch to List View"}
-          >
-            {viewMode === 'list' ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
-          </Button>
-        </div>
+        {!isSearchOpen && (
+          <div className="flex items-center justify-end gap-1 pl-2 shrink-0">
+            <div className="md:hidden flex items-center">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={(e) => { e.stopPropagation(); setViewMode(viewMode === 'list' ? 'grid' : 'list'); }}
+                className="h-8 w-8 p-0 text-muted-foreground"
+                title={viewMode === 'list' ? "Switch to Grid View" : "Switch to List View"}
+              >
+                {viewMode === 'list' ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
+              </Button>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(e) => { e.stopPropagation(); onSearchOpen(); }}
+              className="h-8 w-8 md:h-6 md:w-6 p-0 text-muted-foreground"
+              title="Search this folder (/)"
+            >
+              <Search className="h-4 w-4" />
+            </Button>
+          </div>
+        )}
       </div>
 
       {isTouchDevice ? (

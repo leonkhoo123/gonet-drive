@@ -362,6 +362,8 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
   return (
     <div
       ref={containerRef}
+      role="dialog"
+      aria-modal="true"
       className={`fixed inset-0 z-[100] bg-black/90 flex items-center justify-center select-none animate-fade-in transition-all duration-200 ease-out ${
         isClosing ? "translate-y-full opacity-0" : "translate-y-0 opacity-100"
       }`}

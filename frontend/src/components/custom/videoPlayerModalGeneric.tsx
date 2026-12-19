@@ -358,6 +358,7 @@ const VideoPlayerModalGeneric: React.FC<VideoPlayerModalProps> = ({
   return (
     <div
       role="dialog"
+      aria-modal="true"
       className={`fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm animate-fade-in transition-all duration-200 ease-out ${
         isClosing ? "translate-y-full opacity-0" : "translate-y-0 opacity-100"
       }`}

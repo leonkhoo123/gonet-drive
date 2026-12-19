@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from "react-router-dom";
 import { type ItemsResponse, type FileInterface } from "@/api/api-file";
 import { encodePathToUrl} from "@/utils/utils";
@@ -26,17 +26,17 @@ export function useFileSelection(
     setSelectionAnchorIndex(null);
   }, [location]);
 
-  const handleClearSelection = () => {
+  const handleClearSelection = useCallback(() => {
     setSelectedItems(new Set());
     setLastSelectedIndex(null);
     setSelectionAnchorIndex(null);
-  };
+  }, []);
 
-  const handleSelectAll = () => {
+  const handleSelectAll = useCallback(() => {
     if (!items?.items) return;
     const allNames = new Set(items.items.map(item => item.name));
     setSelectedItems(allNames);
-  };
+  }, [items, setSelectedItems]);
 
   const handleFileClick = (fileInfo: FileInterface, index: number, event: React.MouseEvent) => {
     event.stopPropagation();

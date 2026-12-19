@@ -129,6 +129,14 @@ export default function ShareHomePage() {
     setIsRenameDialogOpen,
     confirmRename,
     itemToRename,
+    visibleItems,
+    searchQuery,
+    searchCaseSensitive,
+    isSearchOpen,
+    handleSearchOpen,
+    handleSearchClose,
+    setSearchQuery,
+    toggleCaseSensitive,
   } = useFileManager({ baseRoute: `/share/${id ?? ''}/home`, uploadChunkSize: healthData?.upload_chunk_size });
 
   // A single-file share is read-only: the item is pinned to one path, so the
@@ -322,7 +330,7 @@ export default function ShareHomePage() {
           <ShareFileList
             isLoading={isLoading}
             error={error}
-            items={items}
+            items={visibleItems}
             selectedItems={selectedItems}
             onRefresh={() => { void handleRefresh(); }}
             onFileClick={handleFileClick}
@@ -348,6 +356,13 @@ export default function ShareHomePage() {
             setSortOrder={setSortOrder}
             onSortChange={handleSortChange}
             authority={effectiveAuthority}
+            searchQuery={searchQuery}
+            searchCaseSensitive={searchCaseSensitive}
+            isSearchOpen={isSearchOpen}
+            onSearchOpen={handleSearchOpen}
+            onSearchClose={handleSearchClose}
+            onSearchQueryChange={setSearchQuery}
+            onToggleSearchCaseSensitive={toggleCaseSensitive}
           />
         </div>
 
@@ -424,7 +439,7 @@ export default function ShareHomePage() {
       {selectedPhoto && (
         <PhotoViewerModal
           initialFile={selectedPhoto}
-          allItems={items?.items ?? []}
+          allItems={visibleItems?.items ?? []}
           isOpen={!!selectedPhoto}
           onClose={() => { setSelectedPhoto(null); }}
         />

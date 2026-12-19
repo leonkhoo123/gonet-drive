@@ -1,9 +1,10 @@
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { encodePathToUrl } from "@/utils/utils";
 import { type FileInterface } from "@/api/api-file";
 
 import { useFileSystem } from "./useFileManager/useFileSystem";
+import { useFileSearch } from "./useFileManager/useFileSearch";
 import { useFileSelection } from "./useFileManager/useFileSelection";
 import { useFileOperations } from "./useFileManager/useFileOperations";
 import { useFileUpload } from "./useFileManager/useFileUpload";
@@ -31,6 +32,19 @@ export function useFileManager({ uploadChunkSize, baseRoute = "/home" }: { uploa
     handleSortChange
   } = useFileSystem(baseRoute);
 
+  // 1b. Client-side search filter for the currently viewed folder
+  const {
+    isOpen: isSearchOpen,
+    query: searchQuery,
+    caseSensitive: searchCaseSensitive,
+    isFiltering: isSearchFiltering,
+    filteredItems: visibleItems,
+    openSearch,
+    closeSearch,
+    setQuery: setSearchQuery,
+    toggleCaseSensitive,
+  } = useFileSearch(items, currentPath);
+
   // 2. Video Operations (setSelectedVideo, player close, clean up)
   const {
     selectedVideo,
@@ -56,7 +70,32 @@ export function useFileManager({ uploadChunkSize, baseRoute = "/home" }: { uploa
     handleFileClick,
     handleFileContextMenu,
     handleFileDoubleClick
-  } = useFileSelection(items, currentPath, setSelectedVideo, setSelectedPhoto, setSelectedMusic, setSelectedDocument, setSelectedPdf, baseRoute);
+  } = useFileSelection(visibleItems, currentPath, setSelectedVideo, setSelectedPhoto, setSelectedMusic, setSelectedDocument, setSelectedPdf, baseRoute);
+
+  // Keep selection in sync with the search filter: prune hidden items and
+  // clear selection when the search bar closes.
+  const wasSearchOpenRef = useRef(false);
+  useEffect(() => {
+    if (wasSearchOpenRef.current && !isSearchOpen) {
+      handleClearSelection();
+    }
+    wasSearchOpenRef.current = isSearchOpen;
+  }, [isSearchOpen, handleClearSelection]);
+
+  useEffect(() => {
+    if (!isSearchFiltering) return;
+    const visibleNames = new Set((visibleItems?.items ?? []).map(item => item.name));
+    setSelectedItems(prev => {
+      if ([...prev].every(name => visibleNames.has(name))) return prev;
+      return new Set([...prev].filter(name => visibleNames.has(name)));
+    });
+  }, [isSearchFiltering, visibleItems, setSelectedItems]);
+
+  // Reset selection anchors only when the filter criteria change.
+  useEffect(() => {
+    setLastSelectedIndex(null);
+    setSelectionAnchorIndex(null);
+  }, [searchQuery, searchCaseSensitive, setLastSelectedIndex, setSelectionAnchorIndex]);
 
   // 4. File Actions (copy, cut, paste, delete, rename, properties, folder)
   const {
@@ -113,7 +152,7 @@ export function useFileManager({ uploadChunkSize, baseRoute = "/home" }: { uploa
 
   // 6. Keyboard Shortcuts
   useKeyboardShortcuts({
-    items,
+    items: visibleItems,
     selectedItems,
     setSelectedItems,
     lastSelectedIndex,
@@ -137,6 +176,14 @@ export function useFileManager({ uploadChunkSize, baseRoute = "/home" }: { uploa
 
   return {
     items,
+    visibleItems,
+    searchQuery,
+    searchCaseSensitive,
+    isSearchOpen,
+    handleSearchOpen: openSearch,
+    handleSearchClose: closeSearch,
+    setSearchQuery,
+    toggleCaseSensitive,
     isLoading,
     error,
     selectedVideo,

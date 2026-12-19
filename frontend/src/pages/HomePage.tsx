@@ -109,6 +109,14 @@ export default function HomePage() {
     sortOrder,
     setSortOrder,
     handleSortChange,
+    visibleItems,
+    searchQuery,
+    searchCaseSensitive,
+    isSearchOpen,
+    handleSearchOpen,
+    handleSearchClose,
+    setSearchQuery,
+    toggleCaseSensitive,
   } = useFileManager({ uploadChunkSize: healthData?.upload_chunk_size });
 
   const {
@@ -140,7 +148,7 @@ export default function HomePage() {
 
   // Video files of the current folder, in the list's current sort order, used
   // by the player's auto-play to advance to the next clip.
-  const videoFiles = (items?.items ?? []).filter(
+  const videoFiles = (visibleItems?.items ?? []).filter(
     (item) => item.media_type === "video"
   );
 
@@ -281,7 +289,7 @@ export default function HomePage() {
           <HomeFileList
             isLoading={isLoading}
             error={error}
-            items={items}
+            items={visibleItems}
             selectedItems={selectedItems}
             onRefresh={() => { void handleRefresh(); }}
             onFileClick={handleFileClick}
@@ -311,6 +319,13 @@ export default function HomePage() {
             pinnedPaths={pinnedPaths}
             onPinFolder={(path: string) => { void pinFolder(path); }}
             onUnpinFolder={(path: string) => { void unpinFolder(path); }}
+            searchQuery={searchQuery}
+            searchCaseSensitive={searchCaseSensitive}
+            isSearchOpen={isSearchOpen}
+            onSearchOpen={handleSearchOpen}
+            onSearchClose={handleSearchClose}
+            onSearchQueryChange={setSearchQuery}
+            onToggleSearchCaseSensitive={toggleCaseSensitive}
           />
         </div>
 
@@ -359,7 +374,7 @@ export default function HomePage() {
         <Suspense fallback={null}>
           <PhotoViewerModal
             initialFile={selectedPhoto}
-            allItems={items?.items ?? []}
+            allItems={visibleItems?.items ?? []}
             isOpen={!!selectedPhoto}
             onClose={() => { setSelectedPhoto(null); }}
           />
