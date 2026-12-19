@@ -175,7 +175,7 @@ export default function HomeToolbar({
       <Button
         variant="ghost"
         size="sm"
-        onClick={onSearchOpen}
+        onClick={() => { onSearchOpen(); }}
         className="h-8 w-8 p-0 text-muted-foreground"
         title="Search this folder (/)"
       >

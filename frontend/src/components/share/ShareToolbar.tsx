@@ -155,7 +155,7 @@ export default function ShareToolbar({
 
       <div className="flex-1" />
 
-      <Button variant="ghost" size="sm" onClick={onSearchOpen} className="h-8 w-8 p-0 text-muted-foreground" title="Search this folder (/)">
+      <Button variant="ghost" size="sm" onClick={() => { onSearchOpen(); }} className="h-8 w-8 p-0 text-muted-foreground" title="Search this folder (/)">
         <Search className="h-4 w-4" />
       </Button>
 

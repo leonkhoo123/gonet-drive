@@ -38,7 +38,7 @@ export function useFileSearch(items: ItemsResponse | undefined, currentPath: str
 
   const openSearch = useCallback((initialQuery = "") => {
     setIsOpen(true);
-    if (initialQuery) setQueryState(initialQuery);
+    if (typeof initialQuery === "string" && initialQuery) setQueryState(initialQuery);
     focusInput();
   }, [focusInput]);
 
