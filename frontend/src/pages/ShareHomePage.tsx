@@ -324,6 +324,7 @@ export default function ShareHomePage() {
               onUploadFiles={(files: File[]) => { void handleUploadFiles(files, currentPath); }}
               authority={effectiveAuthority}
               isRefreshing={isLoading}
+              onSearchOpen={handleSearchOpen}
             />
           </div>
 

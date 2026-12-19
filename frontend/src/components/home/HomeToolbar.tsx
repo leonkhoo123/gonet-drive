@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckSquare, Scissors, Copy, Clipboard, Pencil, Trash2, Plus, RefreshCcw, FolderPlus, Upload, FolderUp, Download, LayoutGrid, List, Pin, PinOff } from "lucide-react";
+import { ArrowLeft, CheckSquare, Scissors, Copy, Clipboard, Pencil, Trash2, Plus, RefreshCcw, FolderPlus, Upload, FolderUp, Download, LayoutGrid, List, Pin, PinOff, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRef } from "react";
 import {
@@ -34,6 +34,7 @@ interface HomeToolbarProps {
   isPinned: boolean;
   onPinFolder: (path: string) => void;
   onUnpinFolder: (path: string) => void;
+  onSearchOpen: () => void;
 }
 
 export default function HomeToolbar({
@@ -61,6 +62,7 @@ export default function HomeToolbar({
   isPinned,
   onPinFolder,
   onUnpinFolder,
+  onSearchOpen,
 }: HomeToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -169,6 +171,16 @@ export default function HomeToolbar({
           <span className="hidden md:inline">Empty Recycle Bin</span>
         </Button>
       )}
+
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onSearchOpen}
+        className="h-8 w-8 p-0 text-muted-foreground"
+        title="Search this folder (/)"
+      >
+        <Search className="h-4 w-4" />
+      </Button>
 
       <Button
         variant="ghost"

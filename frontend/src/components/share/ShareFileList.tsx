@@ -436,7 +436,7 @@ export default function ShareFileList({
       )}
 
       {/* Table Header */}
-      <div className="flex border-b font-semibold py-3 md:py-2 px-6 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent">
+      <div className="flex border-b font-semibold py-3 md:py-2 px-4 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent">
         {isSearchOpen ? (
           <FileSearchBar
             query={searchQuery}
@@ -507,23 +507,21 @@ export default function ShareFileList({
           </div>
         )}
         {!isSearchOpen && (
-          <div className="flex items-center justify-end gap-1 pl-2 shrink-0">
-            <div className="md:hidden flex items-center">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={(e) => { e.stopPropagation(); setViewMode(viewMode === 'list' ? 'grid' : 'list'); }}
-                className="h-8 w-8 p-0 text-muted-foreground"
-                title={viewMode === 'list' ? "Switch to Grid View" : "Switch to List View"}
-              >
-                {viewMode === 'list' ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
-              </Button>
-            </div>
+          <div className="md:hidden flex items-center justify-end gap-0 pl-1 shrink-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(e) => { e.stopPropagation(); setViewMode(viewMode === 'list' ? 'grid' : 'list'); }}
+              className="h-8 w-8 p-0 text-muted-foreground"
+              title={viewMode === 'list' ? "Switch to Grid View" : "Switch to List View"}
+            >
+              {viewMode === 'list' ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
+            </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={(e) => { e.stopPropagation(); onSearchOpen(); }}
-              className="h-8 w-8 md:h-6 md:w-6 p-0 text-muted-foreground"
+              className="h-8 w-8 p-0 text-muted-foreground"
               title="Search this folder (/)"
             >
               <Search className="h-4 w-4" />

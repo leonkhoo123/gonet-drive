@@ -283,6 +283,7 @@ export default function HomePage() {
               isPinned={isPinned}
               onPinFolder={(path: string) => { void pinFolder(path); }}
               onUnpinFolder={(path: string) => { void unpinFolder(path); }}
+              onSearchOpen={handleSearchOpen}
             />
           </div>
 

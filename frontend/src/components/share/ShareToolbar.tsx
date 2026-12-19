@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckSquare, Scissors, Copy, Clipboard, Pencil, Trash2, Plus, RefreshCcw, FolderPlus, Upload, FolderUp, Download } from "lucide-react";
+import { ArrowLeft, CheckSquare, Scissors, Copy, Clipboard, Pencil, Trash2, Plus, RefreshCcw, FolderPlus, Upload, FolderUp, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRef } from "react";
 import {
@@ -31,6 +31,7 @@ interface ShareToolbarProps {
   isRecycleBinSelected?: boolean;
   authority: string;
   isRefreshing?: boolean;
+  onSearchOpen: () => void;
 }
 
 export default function ShareToolbar({
@@ -56,6 +57,7 @@ export default function ShareToolbar({
   isRecycleBinSelected = false,
   authority,
   isRefreshing = false,
+  onSearchOpen,
 }: ShareToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -152,6 +154,10 @@ export default function ShareToolbar({
       )}
 
       <div className="flex-1" />
+
+      <Button variant="ghost" size="sm" onClick={onSearchOpen} className="h-8 w-8 p-0 text-muted-foreground" title="Search this folder (/)">
+        <Search className="h-4 w-4" />
+      </Button>
 
       <Button variant="ghost" size="sm" onClick={onRefresh} className="h-8 w-8 p-0 text-muted-foreground" title="Refresh">
         <RefreshCcw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
