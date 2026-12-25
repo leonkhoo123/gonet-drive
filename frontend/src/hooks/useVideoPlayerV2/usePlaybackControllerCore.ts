@@ -299,20 +299,21 @@ export function usePlaybackControllerCore(
       setPreviewSeconds(null);
       setError(null);
       setCompressedUnavailable(null);
-      video.pause();
-      // Show the loading spinner immediately on a quality change / restart,
-      // before the media element has had a chance to fire waiting.
-      setIsBuffering(true);
 
       if (quality === "original") {
+        setIsBuffering(false);
         // Leaving an MSE stream behind before loading the raw file.
         disposeMse();
-        // Native file: load once, then seek (and play) on metadata so a
-        // mid-file quality switch does not flash the first frame.
-        pendingNativeSeek.current = target > 0 ? target : null;
-        pendingNativePlay.current = target > 0 ? autoplay : false;
+        if (target > 0) {
+          // Mid-file quality switch: seek (and play) on metadata so the
+          // switch does not flash the first frame.
+          pendingNativeSeek.current = target;
+          pendingNativePlay.current = autoplay;
+        } else {
+          pendingNativeSeek.current = null;
+          pendingNativePlay.current = false;
+        }
         video.src = fileUrl;
-        video.load();
         if (target <= 0 && autoplay) {
           video.play().catch(() => {
             setIsPlaying(false);
@@ -320,6 +321,11 @@ export function usePlaybackControllerCore(
         }
         return;
       }
+
+      video.pause();
+      // Show the loading spinner immediately on a quality change / restart,
+      // before the media element has had a chance to fire waiting.
+      setIsBuffering(true);
 
       // Compressed: a fresh segment always starts at 0.
       pendingNativeSeek.current = null;
