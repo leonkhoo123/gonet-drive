@@ -16,15 +16,77 @@ import (
 )
 
 type CopyReq struct {
-	Sources []string `json:"sources" binding:"required"`
-	DestDir string   `json:"destDir" binding:"required"`
-	OpID    string   `json:"opId"` // Optional: client provided operation ID
+	Sources           []string          `json:"sources" binding:"required"`
+	DestDir           string            `json:"destDir" binding:"required"`
+	OpID              string            `json:"opId"` // Optional: client provided operation ID
+	ConflictPolicy    string            `json:"conflictPolicy,omitempty"`
+	ConflictDecisions map[string]string `json:"conflictDecisions,omitempty"`
 }
 
 type MoveReq struct {
-	Sources []string `json:"sources" binding:"required"`
-	DestDir string   `json:"destDir" binding:"required"`
-	OpID    string   `json:"opId"`
+	Sources           []string          `json:"sources" binding:"required"`
+	DestDir           string            `json:"destDir" binding:"required"`
+	OpID              string            `json:"opId"`
+	ConflictPolicy    string            `json:"conflictPolicy,omitempty"`
+	ConflictDecisions map[string]string `json:"conflictDecisions,omitempty"`
+}
+
+func applyStorageUsageDelta(delta int64) {
+	if delta >= 0 {
+		storage.AddUsage(delta)
+	} else {
+		storage.SubtractUsage(-delta)
+	}
+}
+
+func parseConflictAction(raw string) (util.ConflictAction, error) {
+	action := util.ConflictAction(raw)
+	switch action {
+	case util.ConflictDefault, util.ConflictKeepBoth, util.ConflictReplace, util.ConflictSkip:
+		return action, nil
+	default:
+		return "", fmt.Errorf("invalid conflict action: %s", raw)
+	}
+}
+
+func buildConflictOptions(reqSources, safeSources []string, policy string, decisions map[string]string) (util.ConflictOptions, error) {
+	opts := util.ConflictOptions{Decisions: make(map[string]util.ConflictAction)}
+
+	defaultAction, err := parseConflictAction(policy)
+	if err != nil {
+		return opts, err
+	}
+	opts.Default = defaultAction
+
+	for _, raw := range decisions {
+		if _, err := parseConflictAction(raw); err != nil {
+			return opts, err
+		}
+	}
+
+	safeByOriginal := make(map[string]string, len(reqSources))
+	for i := range reqSources {
+		if i < len(safeSources) {
+			safeByOriginal[reqSources[i]] = safeSources[i]
+		}
+	}
+
+	for original, raw := range decisions {
+		if raw == "" {
+			continue
+		}
+		safeSource, ok := safeByOriginal[original]
+		if !ok {
+			continue
+		}
+		action, err := parseConflictAction(raw)
+		if err != nil {
+			return opts, err
+		}
+		opts.Decisions[filepath.Clean(safeSource)] = action
+	}
+
+	return opts, nil
 }
 
 type DeleteReq struct {
@@ -238,33 +300,34 @@ func CopyFiles(req CopyReq, cfg *config.CloudConfig, requestID string, username 
 		return sendError(err)
 	}
 
-	isSameDir := false
-	cleanDestDir := filepath.Clean(safeDestDir)
-	for _, source := range safeSources {
-		if filepath.Dir(source) == cleanDestDir {
-			isSameDir = true
-			break
-		}
+	conflictOpts, err := buildConflictOptions(req.Sources, safeSources, req.ConflictPolicy, req.ConflictDecisions)
+	if err != nil {
+		return sendError(err)
 	}
 
 	tracker := util.NewProgressTracker()
 	state.SetProgress(opID, tracker)
 
 	submitAsyncJob(opID, "copy", opName, tracker, true, req.DestDir, requestID, username, func(t *util.ProgressTracker) error {
-		var reservedSize int64
-		err := util.CopyFiles(t, safeSources, safeDestDir, opID, isSameDir, func(totalSize int64) error {
+		var storageDelta int64
+		err := util.CopyFiles(t, safeSources, safeDestDir, opID, conflictOpts, func(copyBytes, removedBytes int64) error {
+			delta := copyBytes - removedBytes
+			net := delta
+			if net < 0 {
+				net = 0
+			}
 			if config.AppCloudConfig != nil {
-				if err := storage.HasSufficientStorage(config.AppCloudConfig.StorageLimit, totalSize); err != nil {
+				if err := storage.HasSufficientStorage(config.AppCloudConfig.StorageLimit, net); err != nil {
 					return fmt.Errorf("storage limit exceeded")
 				}
 			}
-			storage.AddUsage(totalSize)
-			reservedSize = totalSize
+			applyStorageUsageDelta(delta)
+			storageDelta = delta
 			return nil
 		})
 
 		if err != nil {
-			storage.SubtractUsage(reservedSize)
+			applyStorageUsageDelta(-storageDelta)
 		}
 
 		return err
@@ -313,11 +376,20 @@ func MoveFiles(req MoveReq, cfg *config.CloudConfig, requestID string, username 
 		}
 	}
 
+	conflictOpts, err := buildConflictOptions(req.Sources, safeSources, req.ConflictPolicy, req.ConflictDecisions)
+	if err != nil {
+		return sendError(err)
+	}
+
 	tracker := util.NewProgressTracker()
 	state.SetProgress(opID, tracker)
 
 	submitAsyncJob(opID, "move", opName, tracker, false, req.DestDir, requestID, username, func(t *util.ProgressTracker) error {
-		return util.MoveFiles(t, safeSources, safeDestDir, opID)
+		removedBytes, err := util.MoveFiles(t, safeSources, safeDestDir, opID, conflictOpts)
+		if err == nil && removedBytes > 0 {
+			storage.SubtractUsage(removedBytes)
+		}
+		return err
 	})
 
 	return nil
@@ -373,7 +445,8 @@ func DeleteFiles(req DeleteReq, cfg *config.CloudConfig, requestID string, usern
 		if _, err := os.Stat(recycleBinDir); os.IsNotExist(err) {
 			os.MkdirAll(recycleBinDir, 0755)
 		}
-		return util.MoveFiles(t, validSources, recycleBinDir, opID)
+		_, err := util.MoveFiles(t, validSources, recycleBinDir, opID, util.ConflictOptions{})
+		return err
 	})
 
 	return nil

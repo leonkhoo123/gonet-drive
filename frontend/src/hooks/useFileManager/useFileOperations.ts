@@ -4,6 +4,7 @@ import {
   copyFiles, moveFiles, deleteFiles, deletePermanentFiles, 
   renameFile, createFolder, getFileProperties, downloadFiles,
   checkDuplicates,
+  type ConflictAction,
   type DuplicateItem,
   type PropertiesResponse 
 } from "@/api/api-file";
@@ -82,7 +83,7 @@ export function useFileOperations({
     }
   };
 
-  const executePaste = async () => {
+  const executePaste = async (result?: { decisions?: Record<string, ConflictAction>; policy?: ConflictAction }) => {
     if (clipboardItems.items.length === 0 || !clipboardItems.operation) {
       return;
     }
@@ -90,11 +91,28 @@ export function useFileOperations({
     try {
       setIsLoading(true);
       setIsDuplicateCheckDialogOpen(false);
-      
+
+      let options: { conflictPolicy: ConflictAction; conflictDecisions?: Record<string, ConflictAction> } | undefined;
+      if (result) {
+        const itemSet = new Set(clipboardItems.items);
+        const conflictDecisions: Record<string, ConflictAction> = {};
+        if (result.decisions) {
+          for (const [key, action] of Object.entries(result.decisions)) {
+            if (itemSet.has(key)) {
+              conflictDecisions[key] = action;
+            }
+          }
+        }
+        options = {
+          conflictPolicy: result.policy ?? "keepBoth",
+          conflictDecisions: Object.keys(conflictDecisions).length > 0 ? conflictDecisions : undefined,
+        };
+      }
+
       if (clipboardItems.operation === 'copy') {
-        await copyFiles(clipboardItems.items, currentPath);
+        await copyFiles(clipboardItems.items, currentPath, options);
       } else {
-        await moveFiles(clipboardItems.items, currentPath);
+        await moveFiles(clipboardItems.items, currentPath, options);
       }
       setClipboardItems({ items: [], operation: null }); // Clear clipboard after successful paste
       await handleRefresh();

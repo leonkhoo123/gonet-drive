@@ -11,6 +11,7 @@ import (
 	"go-file-server/internal/middleware"
 	"go-file-server/internal/repository"
 	"go-file-server/internal/service"
+	"go-file-server/internal/util"
 	"go-file-server/internal/ws"
 
 	"github.com/gin-gonic/gin"
@@ -46,6 +47,7 @@ func ShareFileRoutes(router *gin.Engine, shareRepo repository.SharingRepository,
 			modify.POST("/rename", ShareFileRename)
 			modify.POST("/copy", ShareFileCopy)
 			modify.POST("/move", ShareFileMove)
+			modify.POST("/check-duplicates", ShareFileCheckDuplicates)
 		}
 	}
 }
@@ -454,6 +456,99 @@ func ShareFileRename(c *gin.Context) {
 	httpx.Msg(c, http.StatusOK, "File renamed successfully")
 }
 
+func lookupConflictDecision(decisions map[string]string, original string) (string, bool) {
+	if decision, ok := decisions[original]; ok {
+		return decision, true
+	}
+	cleaned := filepath.Clean(original)
+	if decision, ok := decisions[cleaned]; ok {
+		return decision, true
+	}
+	trimmed := strings.TrimPrefix(cleaned, "/")
+	if decision, ok := decisions[trimmed]; ok {
+		return decision, true
+	}
+	if decision, ok := decisions["/"+trimmed]; ok {
+		return decision, true
+	}
+	originalTrimmed := strings.TrimPrefix(original, "/")
+	if decision, ok := decisions[originalTrimmed]; ok {
+		return decision, true
+	}
+	if decision, ok := decisions["/"+originalTrimmed]; ok {
+		return decision, true
+	}
+	return "", false
+}
+
+func remapConflictDecisions(decisions map[string]string, originalPaths, rewrittenPaths []string) map[string]string {
+	if len(decisions) == 0 {
+		return decisions
+	}
+	remapped := make(map[string]string, len(decisions))
+	for i := range originalPaths {
+		if i >= len(rewrittenPaths) {
+			break
+		}
+		if decision, ok := lookupConflictDecision(decisions, originalPaths[i]); ok {
+			remapped[rewrittenPaths[i]] = decision
+		}
+	}
+	return remapped
+}
+
+// ShareFileCheckDuplicates checks for name collisions within a shared path.
+// @Summary      Check Duplicates in Share
+// @Tags         Share Files
+// @Accept       json
+// @Produce      json
+// @Security     ShareAuth
+// @Param        body  body      service.CheckDuplicateReq  true  "Check duplicates request"
+// @Success      200   {object}  map[string]interface{}
+// @Failure      403   {object}  map[string]interface{}
+// @Router       /api/share/file/check-duplicates [post]
+func ShareFileCheckDuplicates(c *gin.Context) {
+	authorizedPath, _ := c.Get("authorized_path")
+
+	var req service.CheckDuplicateReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Err(c, http.StatusBadRequest, "invalid request")
+		return
+	}
+
+	safeSources := make([]string, 0, len(req.Sources))
+	for _, p := range req.Sources {
+		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), p)
+		if !safe {
+			httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+			return
+		}
+		fullPath, err := util.SanitizeRepoPath(config.AppConfig.Server.FileRoot, targetPath)
+		if err != nil {
+			httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+			return
+		}
+		safeSources = append(safeSources, fullPath)
+	}
+
+	safeDest, safe := ensureWithinAuthorizedPath(authorizedPath.(string), req.DestDir)
+	if !safe {
+		httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+		return
+	}
+	fullDest, err := util.SanitizeRepoPath(config.AppConfig.Server.FileRoot, safeDest)
+	if err != nil {
+		httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+		return
+	}
+
+	duplicates := service.FindDuplicates(safeSources, req.Sources, fullDest, req.DestDir)
+	httpx.OK(c, http.StatusOK, gin.H{
+		"hasDuplicates": len(duplicates) > 0,
+		"duplicates":    duplicates,
+	})
+}
+
 // ShareFileCopy copies files within a shared path (requires modify authority).
 // @Summary      Copy Files in Share
 // @Tags         Share Files
@@ -472,6 +567,7 @@ func ShareFileCopy(c *gin.Context) {
 		return
 	}
 
+	originalSources := req.Sources
 	var safeSources []string
 	for _, p := range req.Sources {
 		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), p)
@@ -482,6 +578,7 @@ func ShareFileCopy(c *gin.Context) {
 		safeSources = append(safeSources, targetPath)
 	}
 	req.Sources = safeSources
+	req.ConflictDecisions = remapConflictDecisions(req.ConflictDecisions, originalSources, safeSources)
 
 	destPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), req.DestDir)
 	if !safe {
@@ -517,6 +614,7 @@ func ShareFileMove(c *gin.Context) {
 		return
 	}
 
+	originalSources := req.Sources
 	var safeSources []string
 	for _, p := range req.Sources {
 		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), p)
@@ -527,6 +625,7 @@ func ShareFileMove(c *gin.Context) {
 		safeSources = append(safeSources, targetPath)
 	}
 	req.Sources = safeSources
+	req.ConflictDecisions = remapConflictDecisions(req.ConflictDecisions, originalSources, safeSources)
 
 	destPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), req.DestDir)
 	if !safe {

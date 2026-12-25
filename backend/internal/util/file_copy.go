@@ -12,12 +12,16 @@ import (
 
 // CopyFiles copies multiple files and/or folders to a destination directory.
 // It preserves the directory structure of folders and handles both files and directories.
+// Conflict actions are re-evaluated against the destination at execution time.
 // Progress is logged with percentage, speed, and estimated time remaining.
 //
 // Parameters:
 //   - tracker: The progress tracker to use
 //   - sources: A list of file/folder paths to copy
 //   - destDir: The destination directory where items will be copied
+//   - opID: Operation ID used for cancellation checks and temp directory naming
+//   - opts: Conflict resolution options
+//   - onSizeCalculated: Called with estimated copy bytes and removed destination bytes
 //
 // Returns:
 //   - error: Any error encountered during the copy operation
@@ -25,10 +29,11 @@ import (
 // Example:
 //
 //	tracker := NewProgressTracker()
-//	sources := []string{"/path/to/file1.txt", "/path/to/folder1", "/path/to/file2.txt"}
+//	sources := []string{"/path/to/file1.txt", "/path/to/folder1"}
 //	destDir := "/path/to/destination"
-//	err := CopyFiles(tracker, sources, destDir)
-func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID string, isSameDir bool, onSizeCalculated func(int64) error) error {
+//	opts := ConflictOptions{Default: ConflictKeepBoth}
+//	err := CopyFiles(tracker, sources, destDir, "op123", opts, func(copyBytes, removedBytes int64) error { return nil })
+func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID string, opts ConflictOptions, onSizeCalculated func(copyBytes, removedBytes int64) error) error {
 	if strings.Contains(destDir, "..") {
 		return fmt.Errorf("invalid destination directory")
 	}
@@ -60,15 +65,52 @@ func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID 
 
 	logger.L.Debug("calculating total size", "opId", shortID)
 
-	// Calculate total size and file count
+	type copyItem struct {
+		source   string
+		baseName string
+	}
+
+	cleanDestDir := filepath.Clean(destDir)
+	items := make([]copyItem, 0, len(sources))
+	var removedBytesEstimate int64
+
+	// Planning pass: validate sources and estimate copy/removed bytes for quota
+	// and progress. Conflict actions are resolved again at execution time.
 	for _, source := range sources {
-		if err := calculateSize(source, tracker); err != nil {
-			return fmt.Errorf("failed to calculate size for '%s': %w", source, err)
+		if _, err := os.Stat(source); err != nil {
+			return fmt.Errorf("failed to stat source '%s': %w", source, err)
 		}
+
+		baseName := filepath.Base(source)
+		destPath := filepath.Join(destDir, baseName)
+		_, destErr := os.Stat(destPath)
+		destExists := destErr == nil
+
+		action := ConflictDefault
+		if destExists {
+			action = opts.ActionFor(source)
+		}
+
+		sameDir := filepath.Dir(filepath.Clean(source)) == cleanDestDir
+		if sameDir && action == ConflictReplace {
+			action = ConflictKeepBoth
+		}
+
+		skip := action == ConflictSkip && destExists
+		if !skip {
+			if err := calculateSize(source, tracker); err != nil {
+				return fmt.Errorf("failed to calculate size for '%s': %w", source, err)
+			}
+			if action == ConflictReplace {
+				removedBytesEstimate += removedSizeForReplace(source, destPath)
+			}
+		}
+
+		items = append(items, copyItem{source: source, baseName: baseName})
 	}
 
 	if onSizeCalculated != nil {
-		if err := onSizeCalculated(tracker.TotalBytes); err != nil {
+		if err := onSizeCalculated(tracker.TotalBytes, removedBytesEstimate); err != nil {
 			return err
 		}
 	}
@@ -78,41 +120,6 @@ func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID 
 	// Ensure destination directory exists
 	if err := os.MkdirAll(destDir, 0755); err != nil {
 		return fmt.Errorf("failed to create destination directory: %w", err)
-	}
-
-	// Copy each source to the temporary destination
-	for _, source := range sources {
-		if IsCanceled(opID) {
-			return fmt.Errorf("operation canceled")
-		}
-
-		// Get the base name of the source
-		baseName := filepath.Base(source)
-		// Ensure unique name in temp dir to avoid collisions between sources
-		tempPath := filepath.Join(tempDir, baseName)
-
-		// Check if source exists
-		sourceInfo, err := os.Stat(source)
-		if err != nil {
-			return fmt.Errorf("failed to stat source '%s': %w", source, err)
-		}
-
-		// Copy based on whether it's a file or directory
-		if sourceInfo.IsDir() {
-			if err := copyDir(source, tempPath, tracker, opID); err != nil {
-				return fmt.Errorf("failed to copy directory '%s': %w", source, err)
-			}
-		} else {
-			if err := copyFile(source, tempPath, tracker, opID); err != nil {
-				return fmt.Errorf("failed to copy file '%s': %w", source, err)
-			}
-		}
-	}
-
-	// Move all items from tempDir to destDir
-	tempEntries, err := os.ReadDir(tempDir)
-	if err != nil {
-		return fmt.Errorf("failed to read temporary directory: %w", err)
 	}
 
 	var copiedPaths []string
@@ -127,29 +134,93 @@ func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID 
 		}
 	}()
 
-	for _, entry := range tempEntries {
-		itemName := entry.Name()
-		tempPath := filepath.Join(tempDir, itemName)
-		destPath := filepath.Join(destDir, itemName)
+	for _, item := range items {
+		if IsCanceled(opID) {
+			finalErr = fmt.Errorf("operation canceled")
+			return finalErr
+		}
 
-		if isSameDir {
-			// Same-directory paste: always use unique name (adds (1) since original exists)
-			if d, err := GetUniqueDestPath(destPath); err == nil {
-				destPath = d
-			} else {
+		sourceInfo, err := os.Stat(item.source)
+		if err != nil {
+			finalErr = fmt.Errorf("failed to stat source '%s': %w", item.source, err)
+			return finalErr
+		}
+		isDir := sourceInfo.IsDir()
+
+		destPath := filepath.Join(destDir, item.baseName)
+		destInfo, destErr := os.Stat(destPath)
+		destExists := destErr == nil
+
+		action := ConflictDefault
+		if destExists {
+			action = opts.ActionFor(item.source)
+		}
+		sameDir := filepath.Dir(filepath.Clean(item.source)) == cleanDestDir
+		if sameDir && action == ConflictReplace {
+			action = ConflictKeepBoth
+		}
+		if action == ConflictSkip && destExists {
+			continue
+		}
+
+		placedAtNewPath := !destExists
+		tempPath := filepath.Join(tempDir, item.baseName)
+
+		if isDir {
+			if err := copyDir(item.source, tempPath, tracker, opID); err != nil {
+				finalErr = fmt.Errorf("failed to copy directory '%s': %w", item.source, err)
 				return finalErr
 			}
-		} else if !entry.IsDir() {
-			// Cross-directory file paste: use unique name to avoid overwrite
-			if d, err := GetUniqueDestPath(destPath); err == nil {
-				destPath = d
-			} else {
+		} else {
+			if err := copyFile(item.source, tempPath, tracker, opID); err != nil {
+				finalErr = fmt.Errorf("failed to copy file '%s': %w", item.source, err)
 				return finalErr
 			}
 		}
 
-		if entry.IsDir() {
-			if err := moveDirWithMerge(tempPath, destPath, tracker, ""); err != nil {
+		nestedReplace := false
+
+		switch action {
+		case ConflictKeepBoth:
+			uniquePath, err := GetUniqueDestPath(destPath)
+			if err != nil {
+				finalErr = err
+				return finalErr
+			}
+			destPath = uniquePath
+			placedAtNewPath = true
+		case ConflictReplace:
+			if isDir {
+				nestedReplace = true
+			} else {
+				if err := os.RemoveAll(destPath); err != nil {
+					finalErr = fmt.Errorf("failed to remove existing destination '%s': %w", destPath, err)
+					return finalErr
+				}
+			}
+		default:
+			if sameDir || !isDir {
+				uniquePath, err := GetUniqueDestPath(destPath)
+				if err != nil {
+					finalErr = err
+					return finalErr
+				}
+				destPath = uniquePath
+				placedAtNewPath = true
+			} else if destExists && !destInfo.IsDir() {
+				// Directory source versus existing file destination: auto-rename.
+				uniquePath, err := GetUniqueDestPath(destPath)
+				if err != nil {
+					finalErr = err
+					return finalErr
+				}
+				destPath = uniquePath
+				placedAtNewPath = true
+			}
+		}
+
+		if isDir {
+			if err := moveDirWithMerge(tempPath, destPath, tracker, "", nestedReplace); err != nil {
 				finalErr = fmt.Errorf("failed to move directory from temp: %w", err)
 				return finalErr
 			}
@@ -159,7 +230,9 @@ func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID 
 				return finalErr
 			}
 		}
-		copiedPaths = append(copiedPaths, destPath)
+		if placedAtNewPath {
+			copiedPaths = append(copiedPaths, destPath)
+		}
 	}
 
 	// Log final completion

@@ -156,33 +156,34 @@ func ShareCopyFiles(req CopyReq, cfg *config.CloudConfig, requestID string, user
 		return sendError(err)
 	}
 
-	isSameDir := false
-	cleanDestDir := filepath.Clean(safeDestDir)
-	for _, source := range safeSources {
-		if filepath.Dir(source) == cleanDestDir {
-			isSameDir = true
-			break
-		}
+	conflictOpts, err := buildConflictOptions(req.Sources, safeSources, req.ConflictPolicy, req.ConflictDecisions)
+	if err != nil {
+		return sendError(err)
 	}
 
 	tracker := util.NewProgressTracker()
 	state.SetProgress(opID, tracker)
 
 	submitShareAsyncJob(opID, "copy", opName, tracker, true, req.DestDir, requestID, username, func(t *util.ProgressTracker) error {
-		var reservedSize int64
-		err := util.CopyFiles(t, safeSources, safeDestDir, opID, isSameDir, func(totalSize int64) error {
+		var storageDelta int64
+		err := util.CopyFiles(t, safeSources, safeDestDir, opID, conflictOpts, func(copyBytes, removedBytes int64) error {
+			delta := copyBytes - removedBytes
+			net := delta
+			if net < 0 {
+				net = 0
+			}
 			if config.AppCloudConfig != nil {
-				if err := storage.HasSufficientStorage(config.AppCloudConfig.StorageLimit, totalSize); err != nil {
+				if err := storage.HasSufficientStorage(config.AppCloudConfig.StorageLimit, net); err != nil {
 					return fmt.Errorf("storage limit exceeded")
 				}
 			}
-			storage.AddUsage(totalSize)
-			reservedSize = totalSize
+			applyStorageUsageDelta(delta)
+			storageDelta = delta
 			return nil
 		})
 
 		if err != nil {
-			storage.SubtractUsage(reservedSize)
+			applyStorageUsageDelta(-storageDelta)
 		}
 
 		return err
@@ -231,11 +232,20 @@ func ShareMoveFiles(req MoveReq, cfg *config.CloudConfig, requestID string, user
 		}
 	}
 
+	conflictOpts, err := buildConflictOptions(req.Sources, safeSources, req.ConflictPolicy, req.ConflictDecisions)
+	if err != nil {
+		return sendError(err)
+	}
+
 	tracker := util.NewProgressTracker()
 	state.SetProgress(opID, tracker)
 
 	submitShareAsyncJob(opID, "move", opName, tracker, false, req.DestDir, requestID, username, func(t *util.ProgressTracker) error {
-		return util.MoveFiles(t, safeSources, safeDestDir, opID)
+		removedBytes, err := util.MoveFiles(t, safeSources, safeDestDir, opID, conflictOpts)
+		if err == nil && removedBytes > 0 {
+			storage.SubtractUsage(removedBytes)
+		}
+		return err
 	})
 
 	return nil
@@ -291,7 +301,8 @@ func ShareDeleteFiles(req DeleteReq, cfg *config.CloudConfig, requestID string, 
 		if _, err := os.Stat(recycleBinDir); os.IsNotExist(err) {
 			os.MkdirAll(recycleBinDir, 0755)
 		}
-		return util.MoveFiles(t, validSources, recycleBinDir, opID)
+		_, err := util.MoveFiles(t, validSources, recycleBinDir, opID, util.ConflictOptions{})
+		return err
 	})
 
 	return nil

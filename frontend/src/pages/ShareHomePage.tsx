@@ -125,6 +125,11 @@ export default function ShareHomePage() {
     handleRename,
     clipboardItems,
     handleClearClipboard,
+    isDuplicateCheckDialogOpen,
+    setIsDuplicateCheckDialogOpen,
+    isDuplicateChecking,
+    duplicateItems,
+    executePaste,
     isRenameDialogOpen,
     setIsRenameDialogOpen,
     confirmRename,
@@ -487,9 +492,20 @@ export default function ShareHomePage() {
       />
 
       <ShareDuplicateCheckDialog
+        isOpen={isDuplicateCheckDialogOpen}
+        onOpenChange={setIsDuplicateCheckDialogOpen}
+        onConfirm={executePaste}
+        onCancel={() => { setIsDuplicateCheckDialogOpen(false); }}
+        duplicates={duplicateItems}
+        isLoading={isLoading}
+        isChecking={isDuplicateChecking}
+        showConflictActions
+      />
+
+      <ShareDuplicateCheckDialog
         isOpen={isUploadDuplicateCheckDialogOpen}
         onOpenChange={setIsUploadDuplicateCheckDialogOpen}
-        onConfirm={executeUpload}
+        onConfirm={() => executeUpload()}
         onCancel={() => { setIsUploadDuplicateCheckDialogOpen(false); setPendingUploads(null); }}
         duplicates={uploadDuplicateItems}
         isLoading={false}

@@ -26,7 +26,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var startWorkerOnce sync.Once
 var startWSOnce sync.Once
 
 type shareFileFixture struct {
@@ -42,8 +41,9 @@ func setupShareFileRouter(t *testing.T, authority string) *shareFileFixture {
 	cfg := config.AppConfig
 	workDir := cfg.Server.FileRoot
 
-	// Start the background job worker (idempotent via sync.Once)
-	startWorkerOnce.Do(service.StartFileOperationWorker)
+	// Use a fresh job queue so this test has a single active worker.
+	service.JobQueue = make(chan service.Job, 100)
+	service.StartFileOperationWorker()
 	// Start the WebSocket broadcast manager (idempotent via sync.Once)
 	startWSOnce.Do(func() { go ws.Manager.Start() })
 
@@ -104,7 +104,8 @@ func setupSingleFileShareRouter(t *testing.T, authority string) *shareFileFixtur
 	cfg := config.AppConfig
 	workDir := cfg.Server.FileRoot
 
-	startWorkerOnce.Do(service.StartFileOperationWorker)
+	service.JobQueue = make(chan service.Job, 100)
+	service.StartFileOperationWorker()
 	startWSOnce.Do(func() { go ws.Manager.Start() })
 
 	shareRepo := repository.NewSQLiteSharingRepo(db)
@@ -502,4 +503,167 @@ func TestShareFileUpload_FinalChunkReplayIsIdempotent(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(fix.WorkDir, "shared_subdir", "testfile.txt"))
 	require.NoError(t, err)
 	assert.Equal(t, "share payload", string(content))
+}
+
+// ---------------------------------------------------------------------------
+// Share File Duplicate Check & Conflict Resolution
+// ---------------------------------------------------------------------------
+
+func TestShareFileCheckDuplicates(t *testing.T) {
+	fix := setupShareFileRouter(t, "modify")
+
+	require.NoError(t, os.MkdirAll(filepath.Join(fix.WorkDir, "shared_subdir", "other"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(fix.WorkDir, "shared_subdir", "other", "readme.txt"), []byte("existing"), 0o644))
+
+	body := map[string]interface{}{
+		"sources": []string{"readme.txt"},
+		"destDir": "other",
+	}
+	rec := makeShareFileReq(t, fix, http.MethodPost, "/api/share/file/check-duplicates", body)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]interface{})
+	assert.Equal(t, true, data["hasDuplicates"])
+	duplicates := data["duplicates"].([]interface{})
+	require.Len(t, duplicates, 1)
+	item := duplicates[0].(map[string]interface{})
+	source := item["source"].(map[string]interface{})
+	target := item["target"].(map[string]interface{})
+	assert.Equal(t, "readme.txt", source["name"])
+	assert.Equal(t, "readme.txt", source["path"])
+	assert.Equal(t, "other/readme.txt", target["path"])
+	assert.NotContains(t, source["path"], fix.WorkDir)
+	assert.NotContains(t, target["path"], fix.WorkDir)
+	assert.NotContains(t, source["path"], "shared_subdir")
+	assert.NotContains(t, target["path"], "shared_subdir")
+}
+
+func TestShareFileCheckDuplicates_ForbiddenView(t *testing.T) {
+	fix := setupShareFileRouter(t, "view")
+
+	body := map[string]interface{}{
+		"sources": []string{"readme.txt"},
+		"destDir": "nested",
+	}
+	rec := makeShareFileReq(t, fix, http.MethodPost, "/api/share/file/check-duplicates", body)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+}
+
+func TestShareFileCheckDuplicates_PathTraversal(t *testing.T) {
+	fix := setupShareFileRouter(t, "modify")
+
+	body := map[string]interface{}{
+		"sources": []string{"../../outside/secret.txt"},
+		"destDir": "nested",
+	}
+	rec := makeShareFileReq(t, fix, http.MethodPost, "/api/share/file/check-duplicates", body)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+}
+
+func TestShareFileCheckDuplicates_DestDirTraversal(t *testing.T) {
+	fix := setupShareFileRouter(t, "modify")
+
+	body := map[string]interface{}{
+		"sources": []string{"readme.txt"},
+		"destDir": "../../outside",
+	}
+	rec := makeShareFileReq(t, fix, http.MethodPost, "/api/share/file/check-duplicates", body)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+}
+
+func TestShareFileCopy_ConflictDecisionReplace(t *testing.T) {
+	fix := setupShareFileRouter(t, "modify")
+
+	require.NoError(t, os.MkdirAll(filepath.Join(fix.WorkDir, "shared_subdir", "src"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(fix.WorkDir, "shared_subdir", "dest"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(fix.WorkDir, "shared_subdir", "src", "a.txt"), []byte("new content"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(fix.WorkDir, "shared_subdir", "dest", "a.txt"), []byte("old content"), 0o644))
+
+	body := map[string]interface{}{
+		"sources":           []string{"src/a.txt"},
+		"destDir":           "dest",
+		"conflictDecisions": map[string]string{"src/a.txt": "replace"},
+	}
+	rec := makeShareFileReq(t, fix, http.MethodPost, "/api/share/file/copy", body)
+	require.Equal(t, http.StatusOK, rec.Code)
+	waitForJobQueue(t)
+
+	content, err := os.ReadFile(filepath.Join(fix.WorkDir, "shared_subdir", "dest", "a.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "new content", string(content))
+}
+
+func TestShareFileCopy_ConflictDecisionRemapLeadingSlash(t *testing.T) {
+	tests := []struct {
+		name      string
+		sources   []string
+		decisions map[string]string
+	}{
+		{
+			name:      "slash source without slash decision",
+			sources:   []string{"/src/a.txt"},
+			decisions: map[string]string{"src/a.txt": "replace"},
+		},
+		{
+			name:      "plain source with slash decision",
+			sources:   []string{"src/a.txt"},
+			decisions: map[string]string{"/src/a.txt": "replace"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fix := setupShareFileRouter(t, "modify")
+
+			require.NoError(t, os.MkdirAll(filepath.Join(fix.WorkDir, "shared_subdir", "src"), 0o755))
+			require.NoError(t, os.MkdirAll(filepath.Join(fix.WorkDir, "shared_subdir", "dest"), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(fix.WorkDir, "shared_subdir", "src", "a.txt"), []byte("new content"), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(fix.WorkDir, "shared_subdir", "dest", "a.txt"), []byte("old content"), 0o644))
+
+			body := map[string]interface{}{
+				"sources":           tt.sources,
+				"destDir":           "dest",
+				"conflictDecisions": tt.decisions,
+			}
+			rec := makeShareFileReq(t, fix, http.MethodPost, "/api/share/file/copy", body)
+			require.Equal(t, http.StatusOK, rec.Code)
+			waitForJobQueue(t)
+
+			content, err := os.ReadFile(filepath.Join(fix.WorkDir, "shared_subdir", "dest", "a.txt"))
+			require.NoError(t, err)
+			assert.Equal(t, "new content", string(content))
+		})
+	}
+}
+
+func TestShareFileMove_ConflictDecisionSkip(t *testing.T) {
+	fix := setupShareFileRouter(t, "modify")
+
+	require.NoError(t, os.MkdirAll(filepath.Join(fix.WorkDir, "shared_subdir", "src"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(fix.WorkDir, "shared_subdir", "dest"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(fix.WorkDir, "shared_subdir", "src", "a.txt"), []byte("new content"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(fix.WorkDir, "shared_subdir", "src", "b.txt"), []byte("move content"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(fix.WorkDir, "shared_subdir", "dest", "a.txt"), []byte("old content"), 0o644))
+
+	body := map[string]interface{}{
+		"sources":           []string{"src/a.txt", "src/b.txt"},
+		"destDir":           "dest",
+		"conflictDecisions": map[string]string{"src/a.txt": "skip"},
+	}
+	rec := makeShareFileReq(t, fix, http.MethodPost, "/api/share/file/move", body)
+	require.Equal(t, http.StatusOK, rec.Code)
+	waitForJobQueue(t)
+
+	destContent, err := os.ReadFile(filepath.Join(fix.WorkDir, "shared_subdir", "dest", "a.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "old content", string(destContent))
+	srcContent, err := os.ReadFile(filepath.Join(fix.WorkDir, "shared_subdir", "src", "a.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "new content", string(srcContent))
+	_, err = os.Stat(filepath.Join(fix.WorkDir, "shared_subdir", "dest", "b.txt"))
+	assert.NoError(t, err)
+	_, err = os.Stat(filepath.Join(fix.WorkDir, "shared_subdir", "src", "b.txt"))
+	assert.True(t, os.IsNotExist(err))
 }

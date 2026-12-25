@@ -11,51 +11,87 @@ import (
 
 // MoveFiles moves multiple files and/or folders to a destination directory.
 // It uses os.Rename for efficient moving within the same filesystem.
+// Conflict actions are re-evaluated against the destination at execution time.
 // Progress is logged with percentage and file count.
 //
 // Parameters:
 //   - tracker: The progress tracker to use
 //   - sources: A list of file/folder paths to move
 //   - destDir: The destination directory where items will be moved
+//   - opID: Operation ID used for cancellation checks
+//   - opts: Conflict resolution options
 //
 // Returns:
+//   - removedBytes: Bytes of destination content deleted by replace actions
 //   - error: Any error encountered during the move operation
 //
 // Example:
 //
 //	tracker := NewProgressTracker()
-//	sources := []string{"/path/to/file1.txt", "/path/to/folder1", "/path/to/file2.txt"}
+//	sources := []string{"/path/to/file1.txt", "/path/to/folder1"}
 //	destDir := "/path/to/destination"
-//	err := MoveFiles(tracker, sources, destDir)
-func MoveFiles(tracker *ProgressTracker, sources []string, destDir string, opID string) error {
+//	opts := ConflictOptions{Default: ConflictKeepBoth}
+//	removedBytes, err := MoveFiles(tracker, sources, destDir, "op123", opts)
+func MoveFiles(tracker *ProgressTracker, sources []string, destDir string, opID string, opts ConflictOptions) (removedBytes int64, err error) {
 	if strings.Contains(destDir, "..") {
-		return fmt.Errorf("invalid destination directory")
+		return 0, fmt.Errorf("invalid destination directory")
 	}
 	for _, source := range sources {
 		if strings.Contains(source, "..") {
-			return fmt.Errorf("invalid source path")
+			return 0, fmt.Errorf("invalid source path")
 		}
 	}
 	if strings.Contains(opID, "/") || strings.Contains(opID, "\\") || strings.Contains(opID, "..") {
-		return fmt.Errorf("invalid opID")
+		return 0, fmt.Errorf("invalid opID")
 	}
 	destDir = filepath.Clean(destDir)
-	// Tracker is passed in now
+
+	type moveItem struct {
+		source   string
+		baseName string
+	}
+
+	cleanDestDir := filepath.Clean(destDir)
+	items := make([]moveItem, 0, len(sources))
 
 	logger.L.Debug("counting files to move")
 
-	// Count total files
+	// Planning pass: validate same-directory moves and count files for progress.
+	// Conflict actions are resolved again at execution time.
 	for _, source := range sources {
-		if err := countFiles(source, tracker); err != nil {
-			return fmt.Errorf("failed to count files for '%s': %w", source, err)
+		// Detect if this is a same-directory move
+		// We use filepath.Clean to ensure consistent path comparison
+		if filepath.Dir(filepath.Clean(source)) == cleanDestDir {
+			return 0, fmt.Errorf("cannot move '%s' to the same directory", filepath.Base(source))
 		}
+
+		if _, err := os.Stat(source); err != nil {
+			return 0, fmt.Errorf("failed to stat source '%s': %w", source, err)
+		}
+
+		baseName := filepath.Base(source)
+		destPath := filepath.Join(destDir, baseName)
+		_, destErr := os.Stat(destPath)
+		destExists := destErr == nil
+
+		action := ConflictDefault
+		if destExists {
+			action = opts.ActionFor(source)
+		}
+		if !(action == ConflictSkip && destExists) {
+			if err := countFiles(source, tracker); err != nil {
+				return 0, fmt.Errorf("failed to count files for '%s': %w", source, err)
+			}
+		}
+
+		items = append(items, moveItem{source: source, baseName: baseName})
 	}
 
 	logger.L.Info("starting move operation", "files", tracker.TotalFiles)
 
 	// Ensure destination directory exists
 	if err := os.MkdirAll(destDir, 0755); err != nil {
-		return fmt.Errorf("failed to create destination directory: %w", err)
+		return 0, fmt.Errorf("failed to create destination directory: %w", err)
 	}
 
 	var movedItems []struct{ src, dst string }
@@ -66,8 +102,6 @@ func MoveFiles(tracker *ProgressTracker, sources []string, destDir string, opID 
 			logger.L.Warn("move failed halfway, reverting", "items", len(movedItems))
 			for i := len(movedItems) - 1; i >= 0; i-- {
 				item := movedItems[i]
-				// We attempt to rename it back. If it's a merged directory, this may only partially work,
-				// but for most items, this will revert the move properly.
 				if err := os.Rename(item.dst, item.src); err != nil {
 					logger.L.Warn("failed to revert move", "source", item.src, "dest", item.dst, "err", err)
 				}
@@ -76,56 +110,99 @@ func MoveFiles(tracker *ProgressTracker, sources []string, destDir string, opID 
 	}()
 
 	// Move each source to the destination
-	for _, source := range sources {
+	for _, item := range items {
 		if IsCanceled(opID) {
 			finalErr = fmt.Errorf("operation canceled")
-			return finalErr
+			return removedBytes, finalErr
 		}
 
-		// Detect if this is a same-directory move
-		// We use filepath.Clean to ensure consistent path comparison
-		if filepath.Dir(source) == filepath.Clean(destDir) {
-			finalErr = fmt.Errorf("cannot move '%s' to the same directory", filepath.Base(source))
-			return finalErr
-		}
-
-		// Get the base name of the source
-		baseName := filepath.Base(source)
-		destPath := filepath.Join(destDir, baseName)
-
-		// Check if source exists
-		sourceInfo, err := os.Stat(source)
+		sourceInfo, err := os.Stat(item.source)
 		if err != nil {
-			finalErr = fmt.Errorf("failed to stat source '%s': %w", source, err)
-			return finalErr
+			finalErr = fmt.Errorf("failed to stat source '%s': %w", item.source, err)
+			return removedBytes, finalErr
+		}
+		isDir := sourceInfo.IsDir()
+
+		source := item.source
+		destPath := filepath.Join(destDir, item.baseName)
+		destInfo, destErr := os.Stat(destPath)
+		destExists := destErr == nil
+
+		action := ConflictDefault
+		if destExists {
+			action = opts.ActionFor(source)
+		}
+		if action == ConflictSkip && destExists {
+			continue
 		}
 
-		// Move based on whether it's a file or directory
-		if sourceInfo.IsDir() {
-			if err := moveDirWithMerge(source, destPath, tracker, opID); err != nil {
+		placedAtNewPath := !destExists
+		if action == ConflictReplace {
+			removedBytes += removedSizeForReplace(source, destPath)
+		}
+
+		nestedReplace := false
+
+		switch action {
+		case ConflictKeepBoth:
+			uniquePath, err := GetUniqueDestPath(destPath)
+			if err != nil {
+				finalErr = err
+				return removedBytes, finalErr
+			}
+			destPath = uniquePath
+			placedAtNewPath = true
+		case ConflictReplace:
+			if isDir {
+				nestedReplace = true
+			} else {
+				if err := os.RemoveAll(destPath); err != nil {
+					finalErr = fmt.Errorf("failed to remove existing destination '%s': %w", destPath, err)
+					return removedBytes, finalErr
+				}
+			}
+		default:
+			if !isDir {
+				uniquePath, err := GetUniqueDestPath(destPath)
+				if err != nil {
+					finalErr = err
+					return removedBytes, finalErr
+				}
+				destPath = uniquePath
+				placedAtNewPath = true
+			} else if destExists && !destInfo.IsDir() {
+				// Directory source versus existing file destination: auto-rename.
+				uniquePath, err := GetUniqueDestPath(destPath)
+				if err != nil {
+					finalErr = err
+					return removedBytes, finalErr
+				}
+				destPath = uniquePath
+				placedAtNewPath = true
+			}
+		}
+
+		if isDir {
+			if err := moveDirWithMerge(source, destPath, tracker, opID, nestedReplace); err != nil {
 				finalErr = fmt.Errorf("failed to move directory '%s': %w", source, err)
-				return finalErr
+				return removedBytes, finalErr
 			}
 		} else {
-			// For files, auto-rename if conflict exists (always, as per requirements)
-			if d, err := GetUniqueDestPath(destPath); err == nil {
-				destPath = d
-			} else {
-				return err
-			}
 			if err := moveFile(source, destPath, tracker); err != nil {
 				finalErr = fmt.Errorf("failed to move file '%s': %w", source, err)
-				return finalErr
+				return removedBytes, finalErr
 			}
 		}
 
-		movedItems = append(movedItems, struct{ src, dst string }{source, destPath})
+		if placedAtNewPath {
+			movedItems = append(movedItems, struct{ src, dst string }{source, destPath})
+		}
 	}
 
 	// Log final completion
 	tracker.FinalLog()
 
-	return nil
+	return removedBytes, nil
 }
 
 // countFiles recursively counts the total number of files
@@ -173,7 +250,7 @@ func moveFile(src, dst string, tracker *ProgressTracker) error {
 }
 
 // moveDirWithMerge moves a directory, merging with destination if it exists
-func moveDirWithMerge(src, dst string, tracker *ProgressTracker, opID string) error {
+func moveDirWithMerge(src, dst string, tracker *ProgressTracker, opID string, nestedReplace bool) error {
 	if strings.Contains(src, "..") || strings.Contains(dst, "..") {
 		return fmt.Errorf("invalid path")
 	}
@@ -187,14 +264,20 @@ func moveDirWithMerge(src, dst string, tracker *ProgressTracker, opID string) er
 	destInfo, err := os.Stat(dst)
 	if err == nil && destInfo.IsDir() {
 		// Destination exists and is a directory - merge contents
-		return mergeMoveDir(src, dst, tracker, opID)
+		return mergeMoveDir(src, dst, tracker, opID, nestedReplace)
 	} else if err == nil {
-		// Destination exists but is a file - this is a conflict
-		// Auto-rename the destination path
-		if d, err := GetUniqueDestPath(dst); err == nil {
-			dst = d
+		if nestedReplace {
+			if err := os.RemoveAll(dst); err != nil {
+				return fmt.Errorf("failed to remove existing destination: %w", err)
+			}
 		} else {
-			return err
+			// Destination exists but is a file - this is a conflict
+			// Auto-rename the destination path
+			if d, err := GetUniqueDestPath(dst); err == nil {
+				dst = d
+			} else {
+				return err
+			}
 		}
 	}
 
@@ -205,11 +288,11 @@ func moveDirWithMerge(src, dst string, tracker *ProgressTracker, opID string) er
 	}
 
 	// Rename failed (possibly cross-device), fall back to merge move
-	return mergeMoveDir(src, dst, tracker, opID)
+	return mergeMoveDir(src, dst, tracker, opID, nestedReplace)
 }
 
 // mergeMoveDir recursively moves directory contents, merging with existing destination
-func mergeMoveDir(src, dst string, tracker *ProgressTracker, opID string) error {
+func mergeMoveDir(src, dst string, tracker *ProgressTracker, opID string, nestedReplace bool) error {
 	if strings.Contains(src, "..") || strings.Contains(dst, "..") {
 		return fmt.Errorf("invalid path")
 	}
@@ -242,15 +325,23 @@ func mergeMoveDir(src, dst string, tracker *ProgressTracker, opID string) error 
 
 		if entry.IsDir() {
 			// Recursively move subdirectory with merge
-			if err := moveDirWithMerge(sourcePath, destPath, tracker, opID); err != nil {
+			if err := moveDirWithMerge(sourcePath, destPath, tracker, opID, nestedReplace); err != nil {
 				return err
 			}
 		} else {
-			// Move file with auto-rename if conflict
-			if d, err := GetUniqueDestPath(destPath); err == nil {
-				destPath = d
+			if nestedReplace {
+				if _, err := os.Stat(destPath); err == nil {
+					if err := os.RemoveAll(destPath); err != nil {
+						return fmt.Errorf("failed to remove existing destination '%s': %w", destPath, err)
+					}
+				}
 			} else {
-				return err
+				// Move file with auto-rename if conflict
+				if d, err := GetUniqueDestPath(destPath); err == nil {
+					destPath = d
+				} else {
+					return err
+				}
 			}
 			if err := moveFile(sourcePath, destPath, tracker); err != nil {
 				return err

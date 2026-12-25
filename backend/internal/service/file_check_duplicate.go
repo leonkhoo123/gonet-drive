@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"go-file-server/internal/config"
@@ -20,6 +21,7 @@ type CheckDuplicateReq struct {
 
 type FileDetail struct {
 	Name       string    `json:"name"`
+	Path       string    `json:"path,omitempty"`
 	IsDir      bool      `json:"isDir"`
 	Size       int64     `json:"size"`
 	ModifiedAt time.Time `json:"modifiedAt"`
@@ -61,26 +63,53 @@ func CheckDuplicates(c *gin.Context, cfg *config.CloudConfig) {
 		return
 	}
 
-	var duplicates []DuplicateItem
+	duplicates := FindDuplicates(safeSources, req.Sources, safeDestDir, req.DestDir)
+	httpx.OK(c, http.StatusOK, gin.H{
+		"hasDuplicates": len(duplicates) > 0,
+		"duplicates":    duplicates,
+	})
+}
 
-	for _, src := range safeSources {
+func joinDisplayPath(dir, name string) string {
+	if dir == "" || dir == "/" {
+		return "/" + name
+	}
+	trimmed := strings.TrimRight(dir, "/")
+	if trimmed == "" {
+		return "/" + name
+	}
+	return trimmed + "/" + name
+}
+
+// FindDuplicates returns destination collisions for sources, using
+// displaySources and displayDestDir for client-facing source/target paths.
+func FindDuplicates(sources, displaySources []string, destDir, displayDestDir string) []DuplicateItem {
+	duplicates := make([]DuplicateItem, 0)
+
+	for i, src := range sources {
 		baseName := filepath.Base(src)
-		destPath := filepath.Join(safeDestDir, baseName)
+		destPath := filepath.Join(destDir, baseName)
 
 		destInfo, errDest := os.Stat(destPath)
 		srcInfo, errSrc := os.Stat(src)
 
 		if errDest == nil && errSrc == nil {
+			displaySource := baseName
+			if i < len(displaySources) && displaySources[i] != "" {
+				displaySource = displaySources[i]
+			}
 			// Item exists in both source and destination
 			duplicates = append(duplicates, DuplicateItem{
 				Source: FileDetail{
 					Name:       baseName,
+					Path:       displaySource,
 					IsDir:      srcInfo.IsDir(),
 					Size:       srcInfo.Size(),
 					ModifiedAt: srcInfo.ModTime(),
 				},
 				Target: FileDetail{
 					Name:       baseName,
+					Path:       joinDisplayPath(displayDestDir, baseName),
 					IsDir:      destInfo.IsDir(),
 					Size:       destInfo.Size(),
 					ModifiedAt: destInfo.ModTime(),
@@ -89,14 +118,7 @@ func CheckDuplicates(c *gin.Context, cfg *config.CloudConfig) {
 		}
 	}
 
-	if duplicates == nil {
-		duplicates = make([]DuplicateItem, 0)
-	}
-
-	httpx.OK(c, http.StatusOK, gin.H{
-		"hasDuplicates": len(duplicates) > 0,
-		"duplicates":    duplicates,
-	})
+	return duplicates
 }
 
 type UploadFileDetail struct {

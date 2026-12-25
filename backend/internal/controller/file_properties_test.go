@@ -120,7 +120,10 @@ func TestCheckDuplicates(t *testing.T) {
 	assert.Len(t, duplicates, 1)
 	dup := duplicates[0].(map[string]interface{})
 	source := dup["source"].(map[string]interface{})
+	target := dup["target"].(map[string]interface{})
 	assert.Equal(t, "dup.txt", source["name"])
+	assert.Equal(t, "/src/dup.txt", source["path"])
+	assert.Equal(t, "/dest/dup.txt", target["path"])
 }
 
 func TestStorageUsage_Authenticated(t *testing.T) {

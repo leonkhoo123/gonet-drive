@@ -74,26 +74,39 @@ export const fetchDirList = async (path = "/", showHidden = false, sort?: string
   return unwrap<ItemsResponse>(rs);
 };
 
-export const copyFiles = async (sources: string[], destDir: string, opId: string = generateOpId()): Promise<void> => {
-  const endpoint = isShareMode ? "/share/file/copy" : "/user/files/copy";
-  await axiosLayer.post(endpoint, {
+export type ConflictAction = "replace" | "keepBoth" | "skip";
+
+export interface CopyMoveOptions {
+  opId?: string;
+  conflictPolicy?: ConflictAction;
+  conflictDecisions?: Record<string, ConflictAction>;
+}
+
+const postCopyMove = async (endpoint: string, sources: string[], destDir: string, options?: CopyMoveOptions): Promise<void> => {
+  const body: Record<string, unknown> = {
     sources,
     destDir,
-    opId
-  }, {
+    opId: options?.opId ?? generateOpId(),
+  };
+  if (options?.conflictPolicy) {
+    body.conflictPolicy = options.conflictPolicy;
+  }
+  if (options?.conflictDecisions && Object.keys(options.conflictDecisions).length > 0) {
+    body.conflictDecisions = options.conflictDecisions;
+  }
+  await axiosLayer.post(endpoint, body, {
     headers: { "Accept": "application/json" },
   });
 };
 
-export const moveFiles = async (sources: string[], destDir: string, opId: string = generateOpId()): Promise<void> => {
+export const copyFiles = async (sources: string[], destDir: string, options?: CopyMoveOptions): Promise<void> => {
+  const endpoint = isShareMode ? "/share/file/copy" : "/user/files/copy";
+  await postCopyMove(endpoint, sources, destDir, options);
+};
+
+export const moveFiles = async (sources: string[], destDir: string, options?: CopyMoveOptions): Promise<void> => {
   const endpoint = isShareMode ? "/share/file/move" : "/user/files/move";
-  await axiosLayer.post(endpoint, {
-    sources,
-    destDir,
-    opId
-  }, {
-    headers: { "Accept": "application/json" },
-  });
+  await postCopyMove(endpoint, sources, destDir, options);
 };
 
 export const deleteFiles = async (sources: string[], opId: string = generateOpId()): Promise<void> => {
@@ -177,6 +190,7 @@ export const saveTextFile = async (
 
 export interface FileDetail {
   name: string;
+  path?: string;
   isDir: boolean;
   size: number;
   modifiedAt: string;
@@ -193,8 +207,8 @@ export interface CheckDuplicatesResponse {
 }
 
 export const checkDuplicates = async (sources: string[], destDir: string): Promise<CheckDuplicatesResponse> => {
-  if (isShareMode) return { hasDuplicates: false, duplicates: [] };
-  const rs = await axiosLayer.post<ApiEnvelope<CheckDuplicatesResponse>>("/user/files/check-duplicates", {
+  const endpoint = isShareMode ? "/share/file/check-duplicates" : "/user/files/check-duplicates";
+  const rs = await axiosLayer.post<ApiEnvelope<CheckDuplicatesResponse>>(endpoint, {
     sources,
     destDir
   }, {

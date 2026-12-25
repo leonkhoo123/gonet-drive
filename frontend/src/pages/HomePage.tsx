@@ -437,12 +437,13 @@ export default function HomePage() {
         duplicates={duplicateItems}
         isLoading={isLoading}
         isChecking={isDuplicateChecking}
+        showConflictActions
       />
 
       <HomeDuplicateCheckDialog
         isOpen={isUploadDuplicateCheckDialogOpen}
         onOpenChange={setIsUploadDuplicateCheckDialogOpen}
-        onConfirm={executeUpload}
+        onConfirm={() => executeUpload()}
         onCancel={() => { setIsUploadDuplicateCheckDialogOpen(false); setPendingUploads(null); }}
         duplicates={uploadDuplicateItems}
         isLoading={false}
