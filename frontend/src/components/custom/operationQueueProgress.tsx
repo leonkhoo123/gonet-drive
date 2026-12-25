@@ -222,7 +222,7 @@ export function OperationQueueProgress() {
                         <Progress value={op.opPercentage} className="h-1.5" />
                     )}
                     <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
-                        <span>{op.opStatus === 'waiting' ? 'Combining file on server...' : (op.opFileCount ? `Files: ${op.opFileCount}` : '')}</span>
+                        <span>{op.opStatus === 'waiting' ? 'Finalizing upload...' : (op.opFileCount ? `Files: ${op.opFileCount}` : '')}</span>
                         <div className="flex gap-2">
                             <span>{op.opStatus === 'waiting' ? '' : (op.opSpeed ?? '')}</span>
                             <span>{op.opPercentage !== undefined && op.opPercentage !== null ? `${String(Math.round(op.opPercentage))}%` : ''}</span>
