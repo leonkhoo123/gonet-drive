@@ -5,9 +5,12 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"go-file-server/internal/config"
 	"go-file-server/internal/httpx"
@@ -19,6 +22,33 @@ import (
 )
 
 var thumbnailGroup singleflight.Group
+var photoPreviewGroup singleflight.Group
+
+func isHEIFPhoto(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	return ext == ".heic" || ext == ".heif"
+}
+
+func heifContentType(name string) string {
+	if strings.EqualFold(filepath.Ext(name), ".heif") {
+		return "image/heif"
+	}
+	return "image/heic"
+}
+
+func etagMatches(header, etag string) bool {
+	for _, candidate := range strings.Split(header, ",") {
+		candidate = strings.TrimSpace(candidate)
+		if candidate == "*" {
+			return true
+		}
+		candidate = strings.TrimPrefix(candidate, "W/")
+		if candidate == etag {
+			return true
+		}
+	}
+	return false
+}
 
 // ServePhoto serves photo/image files.
 // @Summary      Serve Photo
@@ -40,20 +70,75 @@ func ServePhoto(c *gin.Context, cfg *config.CloudConfig) {
 		return
 	}
 
-	file, err := os.Open(fullPath)
-	if err != nil {
-		c.AbortWithStatus(http.StatusNotFound)
-		return
-	}
-	defer file.Close()
-
-	stat, err := file.Stat()
+	stat, err := os.Stat(fullPath)
 	if err != nil || stat.IsDir() {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}
 
-	c.File(fullPath)
+	if !isHEIFPhoto(fullPath) {
+		c.File(fullPath)
+		return
+	}
+
+	etag := fmt.Sprintf("\"%x-%x\"", stat.ModTime().UnixNano(), stat.Size())
+	lastModified := stat.ModTime().UTC().Truncate(time.Second)
+	c.Header("ETag", etag)
+	c.Header("Last-Modified", lastModified.Format(http.TimeFormat))
+
+	if ifNoneMatch := c.GetHeader("If-None-Match"); ifNoneMatch != "" {
+		if etagMatches(ifNoneMatch, etag) {
+			c.Status(http.StatusNotModified)
+			return
+		}
+	} else if ifModifiedSince := c.GetHeader("If-Modified-Since"); ifModifiedSince != "" {
+		if t, parseErr := http.ParseTime(ifModifiedSince); parseErr == nil && !lastModified.After(t) {
+			c.Status(http.StatusNotModified)
+			return
+		}
+	}
+
+	ch := photoPreviewGroup.DoChan(fullPath, func() (interface{}, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.Server.ThumbnailGenerationTimeout)
+		defer cancel()
+
+		sem := GetThumbnailSemaphore()
+		if err := sem.Acquire(ctx); err != nil {
+			return nil, err
+		}
+		defer sem.Release()
+
+		return GeneratePhotoPreview(ctx, fullPath)
+	})
+
+	var res singleflight.Result
+	select {
+	case <-c.Request.Context().Done():
+		return
+	case res = <-ch:
+	}
+
+	if res.Err != nil {
+		if errors.Is(res.Err, context.DeadlineExceeded) || errors.Is(res.Err, context.Canceled) {
+			c.Header("Retry-After", "5")
+			httpx.Err(c, http.StatusTooManyRequests, "photo preview generation is busy, retry after a few seconds")
+			return
+		}
+		logger.L.Error("photo preview generation failed", "file", fullPath, "err", res.Err)
+		c.Header("Content-Type", heifContentType(fullPath))
+		c.File(fullPath)
+		return
+	}
+
+	data, ok := res.Val.([]byte)
+	if !ok || len(data) == 0 {
+		logger.L.Error("photo preview generation failed", "file", fullPath, "err", "empty preview data")
+		c.Header("Content-Type", heifContentType(fullPath))
+		c.File(fullPath)
+		return
+	}
+
+	c.Data(http.StatusOK, "image/webp", data)
 }
 
 // ServePhotoThumbnail serves a generated thumbnail for a photo file

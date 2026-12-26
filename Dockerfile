@@ -70,7 +70,7 @@ FROM alpine:3.24
 # Upgrade the base packages as well, so a cached/stale Alpine layer cannot keep
 # an older libcrypto3/libssl3 than the one currently patched in the 3.24 repo.
 RUN apk upgrade --no-cache && \
-    apk add --no-cache ffmpeg vips util-linux ca-certificates
+    apk add --no-cache ffmpeg vips vips-heif util-linux ca-certificates
 
 WORKDIR /root/
 

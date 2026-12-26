@@ -39,6 +39,7 @@ func TestIsPhotoFile(t *testing.T) {
 		{"img.webp", true},
 		{"vector.svg", true},
 		{"heic_image.heic", true},
+		{"heic_image.heif", true},
 		{"video.mp4", false},
 		{"text.txt", false},
 	}

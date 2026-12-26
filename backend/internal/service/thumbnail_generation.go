@@ -76,6 +76,36 @@ func GeneratePhotoThumbnail(ctx context.Context, fullPath, thumbPath string) err
 	return nil
 }
 
+func GeneratePhotoPreview(ctx context.Context, fullPath string) ([]byte, error) {
+	logger.L.Debug("generating photo preview", "input", fullPath)
+
+	buffer, err := bimg.Read(fullPath)
+	if err != nil {
+		return nil, fmt.Errorf("bimg read: %w", err)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	options := bimg.Options{
+		Quality:       85,
+		StripMetadata: true,
+		Type:          bimg.WEBP,
+	}
+
+	preview, err := bimg.NewImage(buffer).Process(options)
+	if err != nil {
+		return nil, fmt.Errorf("bimg process: %w", err)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	return preview, nil
+}
+
 func UpsertThumbnailRecord(hash, filePath string, isVideo bool) {
 	if thumbRepo != nil {
 		if err := thumbRepo.Upsert(hash, filePath, isVideo); err != nil {

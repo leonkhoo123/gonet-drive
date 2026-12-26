@@ -198,7 +198,7 @@ func isVideoFile(name string) bool {
 func isPhotoFile(name string) bool {
 	ext := strings.ToLower(filepath.Ext(name))
 	switch ext {
-	case ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg", ".heic":
+	case ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".svg", ".heic", ".heif":
 		return true
 	}
 	return false

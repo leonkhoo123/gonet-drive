@@ -38,6 +38,7 @@ func TestIsPhotoFile(t *testing.T) {
 	assert.True(t, isPhotoFile("test.jpg"))
 	assert.True(t, isPhotoFile("test.PNG"))
 	assert.True(t, isPhotoFile("photo.heic"))
+	assert.True(t, isPhotoFile("photo.heif"))
 	assert.False(t, isPhotoFile("video.mp4"))
 	assert.False(t, isPhotoFile("song.mp3"))
 }
