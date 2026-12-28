@@ -78,6 +78,11 @@ The easiest way to get started is by using the pre-built Docker image from Docke
 > **Note:** Building from source is not supported yet because the `gonet-auth`
 > dependency is currently private. Use the published image instead.
 
+> **⚠️ Environment settings for both Docker and Docker Compose:**
+> For maximum security in production, set `APP_ENV=prod` and properly configure
+> `ALLOWED_ORIGINS`. If you need to access the UI from a non-HTTPS URL
+> (e.g. local network), remove `APP_ENV` and `ALLOWED_ORIGINS` to prevent blocking.
+
 ```bash
 # Pull the image
 docker pull docker.io/leonkhoo123/gonet-drive:latest
@@ -85,8 +90,6 @@ docker pull docker.io/leonkhoo123/gonet-drive:latest
 # Run the container
 # This exposes the web UI on port 8080.
 # Make sure to mount volumes for both your files (bind mount) and the database (docker volume) to persist them.
-# ⚠️ For maximum security in production, set APP_ENV to "prod" and properly configure ALLOWED_ORIGINS.
-# ⚠️ If you need to access the UI from a non-HTTPS URL (e.g. local network), remove APP_ENV and ALLOWED_ORIGINS environment variables to prevent blocking.
 docker run -d \
   --name gonet-drive \
   -p 8080:8080 \
@@ -96,6 +99,39 @@ docker run -d \
   -v /path/to/your/folder-you-wanted-to-serve:/app/data \
   -v gonet_db:/app/db \
   docker.io/leonkhoo123/gonet-drive:latest
+```
+
+#### Using Docker Compose
+
+If your system prefers Compose (e.g. Portainer, TrueNAS, or a Compose-only host),
+save the following as `docker-compose.yml` and run `docker compose up -d`:
+
+```yaml
+services:
+  gonet-drive:
+    image: docker.io/leonkhoo123/gonet-drive:latest
+    container_name: gonet-drive
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      APP_ENV: prod
+      ALLOWED_ORIGINS: https://your-domain.com
+      TRUSTED_PROXY_CIDRS: 10.0.0.0/8
+    volumes:
+      - /path/to/your/folder-you-wanted-to-serve:/app/data
+      - gonet_db:/app/db
+
+volumes:
+  gonet_db:
+```
+
+Update the host path, origin, and trusted proxy CIDRs for your setup, then pull and
+start it:
+
+```bash
+docker compose pull
+docker compose up -d
 ```
 
 > The first administrator is created at runtime through the setup flow
