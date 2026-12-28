@@ -18,7 +18,7 @@ ENV VITE_PROFILE=prod
 RUN npm run build
 
 # ====== 2. Backend Build Stage ======
-FROM golang:1.26.12-alpine AS backend-builder
+FROM golang:1.26.12-alpine3.24 AS backend-builder
 
 RUN apk add --no-cache git gcc musl-dev vips-dev
 
