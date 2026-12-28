@@ -178,3 +178,35 @@ The pipeline fetches a GitHub PAT from Vault and passes it as `--build-arg GITHU
 so Go can download private modules during `go mod download`.
 The pipeline drops **both** local `replace` directives (core + `adapters/gin`)
 at build time so the tagged GitHub versions are fetched instead.
+
+### Bumping the Docker version
+
+Versioning is driven **only by git tags** — there is no version field to edit in
+the repo. The UI version tag (`__APP_VERSION__`) is generated at build time from
+the build timestamp + commit hash, not from the git tag.
+
+1. Ensure the commit you want to release is on `master` and CI is green
+   (`make test`, frontend lint/build).
+2. Pick the next semantic version and push an annotated tag:
+
+   ```bash
+   git checkout master && git pull
+   git tag -a v0.0.2 -m "release v0.0.2"
+   git push origin v0.0.2
+   ```
+
+3. The GitHub tag push webhook fires the `github-tag-release` trigger in
+   `infra-git` Tekton. Only stable `vX.Y.Z` tags on `leonkhoo123/gonet-drive`
+   match; pre-release tags (e.g. `v0.0.2-rc.1`) are ignored.
+4. Tekton clones that exact tag and pushes
+   `docker.io/leonkhoo123/gonet-drive:<X.Y.Z>` and `:latest`
+   (e.g. `v0.0.2` → `0.0.2` and `latest`).
+5. Deploy with `docker.io/leonkhoo123/gonet-drive:0.0.2` (or `:latest`).
+
+Notes:
+- Pushing a branch (including `master`) does **not** create a Docker Hub
+  release; it triggers the dev pipeline that pushes a timestamp tag
+  (`YYYYMMDD-HHMMSS`) to `registry.local.leonkhoo.com/leon-projects/gonet-drive`,
+  which ArgoCD Image Updater tracks (`allowTags: ^[0-9]{8}-[0-9]{6}$`).
+- Do not move or delete a published release tag; create a new patch tag instead.
+- Manual local image build for testing: `docker build -t gonet-drive:test .`

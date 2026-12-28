@@ -73,17 +73,14 @@ flowchart LR
 
 ### Using Docker (Recommended)
 
-*Note: There is currently no pre-built Docker image repository available. You will need to clone this repository and build the image manually.*
+The easiest way to get started is by using the pre-built Docker image from Docker Hub.
 
-The easiest way to get started is by using Docker. The provided `Dockerfile` will build both the frontend and backend, and run the final lightweight Alpine image.
+> **Note:** Building from source is not supported yet because the `gonet-auth`
+> dependency is currently private. Use the published image instead.
 
 ```bash
-# Clone the repository
-git clone https://github.com/leonkhoo123/gonet-drive.git
-cd gonet-drive
-
-# Build the Docker image
-docker build -t gonet-drive .
+# Pull the image
+docker pull docker.io/leonkhoo123/gonet-drive:latest
 
 # Run the container
 # This exposes the web UI on port 8080.
@@ -98,7 +95,7 @@ docker run -d \
   -e TRUSTED_PROXY_CIDRS="10.0.0.0/8" \
   -v /path/to/your/folder-you-wanted-to-serve:/app/data \
   -v gonet_db:/app/db \
-  gonet-drive
+  docker.io/leonkhoo123/gonet-drive:latest
 ```
 
 > The first administrator is created at runtime through the setup flow
