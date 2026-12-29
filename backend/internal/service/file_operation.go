@@ -2,7 +2,6 @@ package service
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -255,7 +254,7 @@ func CopyFiles(req CopyReq, cfg *config.CloudConfig, requestID string, username 
 
 	submitAsyncJob(opID, "copy", opName, tracker, true, req.DestDir, requestID, username, func(t *util.ProgressTracker) error {
 		var reservedSize int64
-		err := util.CopyFiles(t, safeSources, safeDestDir, opID, isSameDir, func(totalSize int64) error {
+		err := util.CopyFilesInRepo(cfg.Server.FileRoot, t, safeSources, safeDestDir, opID, isSameDir, func(totalSize int64) error {
 			if config.AppCloudConfig != nil {
 				if err := storage.HasSufficientStorage(config.AppCloudConfig.StorageLimit, totalSize); err != nil {
 					return fmt.Errorf("storage limit exceeded")
@@ -323,7 +322,7 @@ func MoveFiles(req MoveReq, cfg *config.CloudConfig, requestID string, username 
 	state.SetProgress(opID, tracker)
 
 	submitAsyncJob(opID, "move", opName, tracker, false, req.DestDir, requestID, username, func(t *util.ProgressTracker) error {
-		return util.MoveFiles(t, safeSources, safeDestDir, opID)
+		return util.MoveFilesInRepo(cfg.Server.FileRoot, t, safeSources, safeDestDir, opID)
 	})
 
 	return nil
@@ -360,8 +359,16 @@ func DeleteFiles(req DeleteReq, cfg *config.CloudConfig, requestID string, usern
 		return sendError(err)
 	}
 
+	absRepoRoot, err := util.CanonicalRepoRoot(cfg.Server.FileRoot)
+	if err != nil {
+		return sendError(err)
+	}
 	var validSources []string
 	for _, source := range safeSources {
+		if filepath.Clean(source) == absRepoRoot {
+			logger.L.Warn("skipping repository root", "path", source)
+			continue
+		}
 		baseName := filepath.Base(source)
 		if baseName == ".cloud_reserve" || baseName == ".cloud_delete" {
 			logger.L.Warn("skipping protected folder", "path", source)
@@ -379,10 +386,7 @@ func DeleteFiles(req DeleteReq, cfg *config.CloudConfig, requestID string, usern
 
 	submitAsyncJob(opID, "delete", opName, tracker, false, "", requestID, username, func(t *util.ProgressTracker) error {
 		recycleBinDir := util.RecycleBinPath(cfg.Server.FileRoot)
-		if _, err := os.Stat(recycleBinDir); os.IsNotExist(err) {
-			os.MkdirAll(recycleBinDir, 0755)
-		}
-		return util.MoveFiles(t, validSources, recycleBinDir, opID)
+		return util.MoveFilesInRepo(cfg.Server.FileRoot, t, validSources, recycleBinDir, opID)
 	})
 
 	return nil
@@ -416,8 +420,16 @@ func DeletePermanentFiles(req DeleteReq, cfg *config.CloudConfig, requestID stri
 		return sendError(err)
 	}
 
+	absRepoRoot, err := util.CanonicalRepoRoot(cfg.Server.FileRoot)
+	if err != nil {
+		return sendError(err)
+	}
 	var validSources []string
 	for _, source := range safeSources {
+		if filepath.Clean(source) == absRepoRoot {
+			logger.L.Warn("skipping repository root", "path", source)
+			continue
+		}
 		baseName := filepath.Base(source)
 		if baseName == ".cloud_reserve" || baseName == ".cloud_delete" {
 			logger.L.Warn("skipping protected folder", "path", source)
@@ -434,7 +446,7 @@ func DeletePermanentFiles(req DeleteReq, cfg *config.CloudConfig, requestID stri
 	state.SetProgress(opID, tracker)
 
 	submitAsyncJob(opID, "delete_permanent", opName, tracker, false, "", requestID, username, func(t *util.ProgressTracker) error {
-		return util.DeleteFilesPermanent(t, validSources, opID, func(deletedSize int64) {
+		return util.DeleteFilesPermanentInRepo(cfg.Server.FileRoot, t, validSources, opID, func(deletedSize int64) {
 			storage.SubtractUsage(deletedSize)
 		})
 	})
@@ -462,7 +474,7 @@ func RenameFile(req RenameReq, cfg *config.CloudConfig) error {
 		return err
 	}
 
-	if err := util.RenameFile(safeSource, safeNewName); err != nil {
+	if err := util.RenameFileInRepo(cfg.Server.FileRoot, safeSource, safeNewName); err != nil {
 		return err
 	}
 
@@ -490,12 +502,8 @@ func CreateFolder(req CreateFolderReq, cfg *config.CloudConfig) error {
 		return fmt.Errorf("invalid path")
 	}
 
-	if _, err := os.Stat(newFolderPath); !os.IsNotExist(err) {
-		return fmt.Errorf("folder already exists")
-	}
-
-	if err := os.MkdirAll(newFolderPath, 0755); err != nil {
-		return fmt.Errorf("failed to create folder: %w", err)
+	if err := util.CreateFolderInRepo(cfg.Server.FileRoot, safeDir, safeFolderName); err != nil {
+		return err
 	}
 
 	return nil

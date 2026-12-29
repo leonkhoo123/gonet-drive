@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go-file-server/internal/testutil"
@@ -350,4 +351,22 @@ func TestFileDownload_PathTraversal(t *testing.T) {
 		"/api/user/files/download?source=../etc/passwd", nil, accessCookie)
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestFileUpload_DestinationInspectionIOErrorReturns500(t *testing.T) {
+	router, _, db := setupFileRouter(t)
+	testutil.CreateTestUser(t, db, "fileuser", "pass123", "user")
+	accessCookie := testutil.LoginAndGetCookie(t, router, "fileuser", "pass123")
+
+	rec := uploadChunkReq(t, router, accessCookie, map[string]string{
+		"identifier":  "owner-long-filename",
+		"status":      "end",
+		"filename":    strings.Repeat("a", 300) + ".txt",
+		"destination": "/",
+		"chunkNumber": "1",
+		"totalChunks": "1",
+	}, []byte("data"))
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Failed to inspect upload destination")
 }

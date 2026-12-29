@@ -215,19 +215,19 @@ func shareParentLocation(authorizedPath, clientPath string) string {
 }
 
 func getShareDirStats(scope *resolvedShareScope, target *SharePath) (int64, int, int, error) {
-	root, err := scope.openRoot()
+	rooted, err := shareRootedFS(scope)
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	defer root.Close()
-	relative, err := shareTargetOperationRel(scope, target)
+	defer rooted.Close()
+	relative, err := rooted.RelativeFromReal(target.RealPath)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 
 	var size int64
 	var files, folders int
-	err = fs.WalkDir(root.FS(), relative, func(walkPath string, entry fs.DirEntry, walkErr error) error {
+	err = fs.WalkDir(rooted.FS(), relative, func(walkPath string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
 		}

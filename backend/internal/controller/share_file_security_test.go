@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -406,4 +407,11 @@ func mustReadFile(t *testing.T, filePath string) string {
 	content, err := os.ReadFile(filePath)
 	require.NoError(t, err)
 	return string(content)
+}
+
+func TestShareUpload_DestinationInspectionIOErrorReturns500(t *testing.T) {
+	fix := setupShareFileRouter(t, "modify")
+	rec := makeNamedShareUploadReq(t, fix, "", strings.Repeat("a", 300)+".txt", []byte("data"))
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Failed to inspect upload destination")
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
@@ -138,8 +139,20 @@ func UploadChunk(c *gin.Context, cfg *config.CloudConfig) {
 		return
 	}
 
+	fs, err := util.OpenOwnerRootedFS(cfg.Server.FileRoot)
+	if err != nil {
+		httpx.Err(c, http.StatusInternalServerError, "Failed to create destination directory")
+		return
+	}
+	defer fs.Close()
+	destRel, err := fs.ResolveLexicalPath(destPath, true, true)
+	if err != nil {
+		httpx.Err(c, http.StatusBadRequest, "Invalid destination path: "+err.Error())
+		return
+	}
+
 	// Make sure the destination directory exists
-	if err := os.MkdirAll(destPath, 0755); err != nil {
+	if err := fs.MkdirAll(destRel, 0755); err != nil {
 		httpx.Err(c, http.StatusInternalServerError, "Failed to create destination directory")
 		return
 	}
@@ -240,16 +253,23 @@ func UploadChunk(c *gin.Context, cfg *config.CloudConfig) {
 		}
 
 		// Prepare the final path
-		finalDest := filepath.Join(destPath, cleanFilename)
-		var err error
-		finalDest, err = util.GetUniqueDestPath(finalDest)
+		candidateRel := joinRootRelative(destRel, cleanFilename)
+		if _, err := fs.ExistingDestination(candidateRel); err != nil {
+			if errors.Is(err, util.ErrPolicy) {
+				httpx.Err(c, http.StatusBadRequest, "Invalid destination path")
+			} else {
+				httpx.Err(c, http.StatusInternalServerError, "Failed to inspect upload destination")
+			}
+			return
+		}
+		finalRel, err := fs.UniquePath(candidateRel, util.UniqueSpaced)
 		if err != nil {
 			httpx.Err(c, http.StatusBadRequest, "Invalid destination path")
 			return
 		}
-		finalDest = filepath.Clean(finalDest)
+		finalDest := fs.ActualPath(finalRel)
 
-		outFile, err := os.Create(finalDest)
+		outFile, err := fs.OpenFile(finalRel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err != nil {
 			httpx.Err(c, http.StatusInternalServerError, "Failed to create final file")
 			return
@@ -262,6 +282,7 @@ func UploadChunk(c *gin.Context, cfg *config.CloudConfig) {
 			chunkFile, err := os.Open(cp)
 			if err != nil {
 				outFile.Close()
+				_ = fs.Remove(finalRel)
 				httpx.Err(c, http.StatusInternalServerError, "Failed to open chunk during merge")
 				return
 			}
@@ -269,13 +290,18 @@ func UploadChunk(c *gin.Context, cfg *config.CloudConfig) {
 			if err != nil {
 				chunkFile.Close()
 				outFile.Close()
+				_ = fs.Remove(finalRel)
 				httpx.Err(c, http.StatusInternalServerError, "Failed to write final file")
 				return
 			}
 			finalSize += n
 			chunkFile.Close()
 		}
-		outFile.Close()
+		if err := outFile.Close(); err != nil {
+			_ = fs.Remove(finalRel)
+			httpx.Err(c, http.StatusInternalServerError, "Failed to finalize uploaded file")
+			return
+		}
 
 		storage.AddUsage(finalSize)
 

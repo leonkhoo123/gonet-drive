@@ -18,26 +18,73 @@ func RenameFile(fullPath string, newName string) error {
 		return fmt.Errorf("invalid filename")
 	}
 
-	// Use Lstat so an existing destination symlink, including a dangling one, is
-	// never replaced implicitly.
-	if _, err := os.Lstat(fullPath); err != nil {
+	cleanFullPath := filepath.Clean(fullPath)
+	parent := filepath.Dir(cleanFullPath)
+	base := filepath.Base(cleanFullPath)
+	realParent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
 		if os.IsNotExist(err) {
 			return fmt.Errorf("Source file does not exist: %s", fullPath)
 		}
 		return fmt.Errorf("failed to inspect source file: %w", err)
 	}
+	root, err := os.OpenRoot(filepath.Clean(realParent))
+	if err != nil {
+		return fmt.Errorf("failed to inspect source file: %w", err)
+	}
+	fs := NewRootedFS(root, filepath.Clean(realParent), RootedFSOptions{})
+	defer fs.Close()
 
-	dir := filepath.Dir(filepath.Clean(fullPath))
-	newPath := filepath.Join(dir, newName)
-	if _, err := os.Lstat(newPath); err == nil {
-		return fmt.Errorf("File name already exists: %s", newPath)
-	} else if !os.IsNotExist(err) {
+	if _, err := fs.Lstat(base); err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("Source file does not exist: %s", fullPath)
+		}
+		return fmt.Errorf("failed to inspect source file: %w", err)
+	}
+	newPath := filepath.Join(parent, newName)
+	if exists, err := fs.ExistingDestination(newName); err != nil {
 		return fmt.Errorf("failed to inspect destination: %w", err)
+	} else if exists {
+		return fmt.Errorf("File name already exists: %s", newPath)
 	}
 
-	if err := os.Rename(fullPath, newPath); err != nil {
-		return fmt.Errorf("Failed to rename file: %w", err)
+	if err := fs.RenameEntry(base, newName); err != nil {
+		return err
 	}
-
 	return nil
+}
+
+// RenameFileInRepo renames a file inside the repository rooted at repoRoot
+// using rooted filesystem primitives.
+func RenameFileInRepo(repoRoot, fullPath, newName string) error {
+	fs, err := OpenOwnerRootedFS(repoRoot)
+	if err != nil {
+		return err
+	}
+	defer fs.Close()
+
+	sourceRel, err := fs.ResolveLexicalPath(filepath.Clean(fullPath), false, false)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("Source file does not exist: %s", fullPath)
+		}
+		return err
+	}
+	return fs.RenameEntry(sourceRel, newName)
+}
+
+// CreateFolderInRepo creates a folder inside the repository rooted at
+// repoRoot using rooted filesystem primitives.
+func CreateFolderInRepo(repoRoot, dir, folderName string) error {
+	fs, err := OpenOwnerRootedFS(repoRoot)
+	if err != nil {
+		return err
+	}
+	defer fs.Close()
+
+	parentRel, err := fs.ResolveLexicalPath(filepath.Clean(dir), true, true)
+	if err != nil {
+		return err
+	}
+	return fs.CreateFolder(parentRel, folderName)
 }

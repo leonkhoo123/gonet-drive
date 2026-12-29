@@ -37,6 +37,35 @@ func TestDeleteSoft_Success(t *testing.T) {
 	assert.NoError(t, err, "file should be in .cloud_reserve/.cloud_delete")
 }
 
+func TestDeleteSoft_CreatesRecycleBinWhenOnlyReserveExists(t *testing.T) {
+	router, cfg, db := setupFileRouter(t)
+	testutil.CreateTestUser(t, db, "fileuser", "pass123", "user")
+	accessCookie := testutil.LoginAndGetCookie(t, router, "fileuser", "pass123")
+
+	root := cfg.Server.FileRoot
+	reserve := filepath.Join(root, ".cloud_reserve")
+	bin := filepath.Join(reserve, ".cloud_delete")
+	require.NoError(t, os.RemoveAll(bin))
+	require.NoError(t, os.MkdirAll(reserve, 0755))
+	require.NoDirExists(t, bin)
+	writeTestFile(t, root, "soft.txt", "soft delete content")
+
+	rec := testutil.MakeAuthRequestJSON(t, router, http.MethodPost,
+		"/api/user/files/delete",
+		map[string]interface{}{
+			"sources": []string{"/soft.txt"},
+		},
+		accessCookie)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	waitForJobQueue(t)
+
+	assert.NoFileExists(t, filepath.Join(root, "soft.txt"))
+	content, err := os.ReadFile(filepath.Join(bin, "soft.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "soft delete content", string(content))
+}
+
 func TestRecycleBin_VirtualPathMapping(t *testing.T) {
 	router, cfg, db := setupFileRouter(t)
 	testutil.CreateTestUser(t, db, "fileuser", "pass123", "user")
@@ -84,6 +113,30 @@ func TestRecycleBin_VirtualPathMapping(t *testing.T) {
 	assert.True(t, os.IsNotExist(err), "file should be permanently removed from the recycle bin")
 }
 
+func TestDeleteSoft_RejectsRepositoryRoot(t *testing.T) {
+	router, cfg, db := setupFileRouter(t)
+	testutil.CreateTestUser(t, db, "fileuser", "pass123", "user")
+	accessCookie := testutil.LoginAndGetCookie(t, router, "fileuser", "pass123")
+
+	root := cfg.Server.FileRoot
+	writeTestFile(t, root, "keep.txt", "keep me")
+
+	rec := testutil.MakeAuthRequestJSON(t, router, http.MethodPost,
+		"/api/user/files/delete",
+		map[string]interface{}{
+			"sources": []string{"/"},
+		},
+		accessCookie)
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	assert.Contains(t, resp["error"], "failed to start delete operation")
+	waitForJobQueue(t)
+	assert.DirExists(t, root)
+	assert.Equal(t, "keep me", mustReadFile(t, filepath.Join(root, "keep.txt")))
+}
+
 func TestDeleteSoft_ProtectedDir(t *testing.T) {
 	router, cfg, db := setupFileRouter(t)
 	testutil.CreateTestUser(t, db, "fileuser", "pass123", "user")
@@ -126,6 +179,27 @@ func TestDeletePermanent_Success(t *testing.T) {
 
 	_, err := os.Stat(filepath.Join(cfg.Server.FileRoot, "permdel.txt"))
 	assert.True(t, os.IsNotExist(err), "file should be permanently gone")
+}
+
+func TestDeletePermanent_RejectsRepositoryRoot(t *testing.T) {
+	router, cfg, db := setupFileRouter(t)
+	testutil.CreateTestUser(t, db, "fileuser", "pass123", "user")
+	accessCookie := testutil.LoginAndGetCookie(t, router, "fileuser", "pass123")
+
+	root := cfg.Server.FileRoot
+	writeTestFile(t, root, "keep.txt", "keep me")
+
+	rec := testutil.MakeAuthRequestJSON(t, router, http.MethodPost,
+		"/api/user/files/delete-permanent",
+		map[string]interface{}{
+			"sources": []string{"/"},
+		},
+		accessCookie)
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	waitForJobQueue(t)
+	assert.DirExists(t, root)
+	assert.Equal(t, "keep me", mustReadFile(t, filepath.Join(root, "keep.txt")))
 }
 
 func TestDeletePermanent_ProtectedDir(t *testing.T) {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"go-file-server/internal/logger"
 )
@@ -14,21 +13,27 @@ func ResolveDuplicatePath(dir, filename string) (string, error) {
 	if HasTraversalComponent(dir) || HasTraversalComponent(filename) {
 		return "", fmt.Errorf("invalid path")
 	}
-	dest := filepath.Join(dir, filepath.Base(filepath.Clean(filename)))
-	if _, err := os.Stat(dest); os.IsNotExist(err) {
-		return dest, nil
-	}
-	logger.L.Debug("file name duplicate", "name", filename, "dir", filepath.Dir(dest))
-	ext := filepath.Ext(filename)
-	name := strings.TrimSuffix(filepath.Base(filename), ext)
-	for i := 1; ; i++ {
-		newName := fmt.Sprintf("%s(%d)%s", name, i, ext)
-		newPath := filepath.Join(dir, newName)
-		if _, err := os.Stat(newPath); os.IsNotExist(err) {
-			logger.L.Debug("renamed file to resolve duplicate", "name", filepath.Base(newPath))
-			return newPath, nil
+	cleanDir := filepath.Clean(dir)
+	base := filepath.Base(filepath.Clean(filename))
+	root, err := os.OpenRoot(cleanDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return filepath.Join(dir, base), nil
 		}
+		return "", err
 	}
+	fs := NewRootedFS(root, cleanDir, RootedFSOptions{})
+	defer fs.Close()
+
+	resolved, err := fs.UniquePath(base, UniqueCompact)
+	if err != nil {
+		return "", err
+	}
+	if resolved != base {
+		logger.L.Debug("renamed file to resolve duplicate", "name", filepath.Base(resolved))
+		return filepath.Join(dir, filepath.FromSlash(resolved)), nil
+	}
+	return filepath.Join(dir, filepath.FromSlash(resolved)), nil
 }
 
 // GetUniqueDestPath generates a unique destination path by adding (1), (2), etc. if file exists
@@ -37,23 +42,21 @@ func GetUniqueDestPath(destPath string) (string, error) {
 		return "", fmt.Errorf("invalid path")
 	}
 	destPath = filepath.Clean(destPath)
-	// If destination doesn't exist, return as is
-	if _, err := os.Stat(destPath); os.IsNotExist(err) {
-		return destPath, nil
-	}
-
-	// Extract directory, filename, and extension
 	dir := filepath.Dir(destPath)
 	base := filepath.Base(destPath)
-	ext := filepath.Ext(base)
-	nameWithoutExt := base[:len(base)-len(ext)]
-
-	// Try adding (1), (2), (3), etc. until we find a unique name
-	for i := 1; ; i++ {
-		newName := fmt.Sprintf("%s (%d)%s", nameWithoutExt, i, ext)
-		newPath := filepath.Join(dir, newName)
-		if _, err := os.Stat(newPath); os.IsNotExist(err) {
-			return newPath, nil
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return destPath, nil
 		}
+		return "", err
 	}
+	fs := NewRootedFS(root, dir, RootedFSOptions{})
+	defer fs.Close()
+
+	resolved, err := fs.UniquePath(base, UniqueSpaced)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, filepath.FromSlash(resolved)), nil
 }

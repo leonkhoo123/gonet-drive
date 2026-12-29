@@ -3,6 +3,7 @@ package service
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -109,18 +110,18 @@ func ShareUploadChunk(c *gin.Context, cfg *config.CloudConfig, input ShareScope)
 		return
 	}
 
-	root, err := resolved.openRoot()
+	fs, err := shareRootedFS(resolved)
 	if err != nil {
 		RespondSharePathError(c, err)
 		return
 	}
-	defer root.Close()
-	destRel, err := shareTargetOperationRel(resolved, destination)
+	defer fs.Close()
+	destRel, err := fs.RelativeFromReal(destination.RealPath)
 	if err != nil {
 		RespondSharePathError(c, err)
 		return
 	}
-	if err := root.MkdirAll(destRel, 0o755); err != nil {
+	if err := fs.MkdirAll(destRel, 0o755); err != nil {
 		httpx.Err(c, http.StatusInternalServerError, "Failed to create destination directory")
 		return
 	}
@@ -224,24 +225,21 @@ func ShareUploadChunk(c *gin.Context, cfg *config.CloudConfig, input ShareScope)
 		}
 
 		candidateRel := joinRootRelative(destRel, cleanFilename)
-		candidateActual := rootActualPath(resolved, candidateRel)
-		if info, lstatErr := root.Lstat(candidateRel); lstatErr == nil && info.Mode()&os.ModeSymlink != 0 {
-			realTarget, resolveErr := filepath.EvalSymlinks(candidateActual)
-			if resolveErr != nil || !resolved.allowedRealPath(realTarget) {
-				httpx.Err(c, http.StatusForbidden, "Upload destination symlink is outside the authorized share")
-				return
+		if _, err := fs.ExistingDestination(candidateRel); err != nil {
+			if errors.Is(err, util.ErrPolicy) {
+				RespondSharePathError(c, err)
+			} else {
+				httpx.Err(c, http.StatusInternalServerError, "Failed to inspect upload destination")
 			}
-		} else if lstatErr != nil && !os.IsNotExist(lstatErr) {
-			httpx.Err(c, http.StatusInternalServerError, "Failed to inspect upload destination")
 			return
 		}
 
-		finalRel, err := uniqueRootPath(root, candidateRel)
+		finalRel, err := fs.UniquePath(candidateRel, util.UniqueSpaced)
 		if err != nil {
 			httpx.Err(c, http.StatusBadRequest, "Invalid destination path")
 			return
 		}
-		outFile, err := root.OpenFile(finalRel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		outFile, err := fs.OpenFile(finalRel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err != nil {
 			httpx.Err(c, http.StatusInternalServerError, "Failed to create final file")
 			return
@@ -252,7 +250,7 @@ func ShareUploadChunk(c *gin.Context, cfg *config.CloudConfig, input ShareScope)
 			chunkFile, err := tempRoot.Open(fmt.Sprintf("chunk_%d", i))
 			if err != nil {
 				outFile.Close()
-				_ = root.Remove(finalRel)
+				_ = fs.Remove(finalRel)
 				httpx.Err(c, http.StatusInternalServerError, "Failed to open chunk during merge")
 				return
 			}
@@ -260,20 +258,20 @@ func ShareUploadChunk(c *gin.Context, cfg *config.CloudConfig, input ShareScope)
 			closeErr := chunkFile.Close()
 			if copyErr != nil || closeErr != nil {
 				outFile.Close()
-				_ = root.Remove(finalRel)
+				_ = fs.Remove(finalRel)
 				httpx.Err(c, http.StatusInternalServerError, "Failed to write final file")
 				return
 			}
 			finalSize += n
 		}
 		if err := outFile.Close(); err != nil {
-			_ = root.Remove(finalRel)
+			_ = fs.Remove(finalRel)
 			httpx.Err(c, http.StatusInternalServerError, "Failed to finalize uploaded file")
 			return
 		}
 		storage.AddUsage(finalSize)
 
-		finalActual := rootActualPath(resolved, finalRel)
+		finalActual := fs.ActualPath(finalRel)
 		virtualPath := filepath.ToSlash(filepath.Clean(filepath.Join(destinationRequest, filepath.Base(finalActual))))
 		chunkBytes := storage.GetPathSize(tempDir)
 		if err := writeUploadCompletion(tempDir, uploadCompletion{

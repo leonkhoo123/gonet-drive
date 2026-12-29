@@ -2,8 +2,8 @@ package util
 
 import (
 	"fmt"
-	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -29,6 +29,25 @@ import (
 //	destDir := "/path/to/destination"
 //	err := CopyFiles(tracker, sources, destDir)
 func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID string, isSameDir bool, onSizeCalculated func(int64) error) error {
+	absSources, err := absoluteCleanPaths(sources)
+	if err != nil {
+		return err
+	}
+	absDestDir, err := filepath.Abs(destDir)
+	if err != nil {
+		return err
+	}
+	absDestDir = filepath.Clean(absDestDir)
+	root, err := defaultCopyMoveRoot(absSources, absDestDir)
+	if err != nil {
+		return err
+	}
+	return CopyFilesInRepo(root, tracker, absSources, absDestDir, opID, isSameDir, onSizeCalculated)
+}
+
+// CopyFilesInRepo performs CopyFiles inside the repository rooted at
+// repoRoot using rooted filesystem primitives.
+func CopyFilesInRepo(repoRoot string, tracker *ProgressTracker, sources []string, destDir string, opID string, isSameDir bool, onSizeCalculated func(int64) error) error {
 	if HasTraversalComponent(destDir) {
 		return fmt.Errorf("invalid destination directory")
 	}
@@ -40,30 +59,52 @@ func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID 
 	if strings.Contains(opID, "/") || strings.Contains(opID, "\\") || strings.Contains(opID, "..") {
 		return fmt.Errorf("invalid opID")
 	}
-	destDir = filepath.Clean(destDir)
-	// Truncate opID if it's too long
-	shortID := opID
-	if len(shortID) > 8 {
-		shortID = shortID[:8]
+	if tracker == nil {
+		tracker = NewProgressTracker()
 	}
 
-	tempDirName := ".file_opt_temp_" + shortID
-	tempDir := filepath.Join(destDir, tempDirName)
-
-	// Ensure temp directory exists and is hidden
-	if err := os.MkdirAll(tempDir, 0755); err != nil {
-		return fmt.Errorf("failed to create temporary directory: %w", err)
+	fs, err := OpenOwnerRootedFS(repoRoot)
+	if err != nil {
+		return err
 	}
-	defer os.RemoveAll(tempDir) // Cleanup temp dir after operation
+	defer fs.Close()
 
-	logger.L.Debug("created copy temp dir", "path", tempDir)
+	destRel, err := fs.ResolveLexicalPath(filepath.Clean(destDir), true, true)
+	if err != nil {
+		return fmt.Errorf("invalid destination directory: %w", err)
+	}
 
-	logger.L.Debug("calculating total size", "opId", shortID)
-
-	// Calculate total size and file count
+	sourceRels := make([]string, 0, len(sources))
 	for _, source := range sources {
-		if err := calculateSize(source, tracker); err != nil {
-			return fmt.Errorf("failed to calculate size for '%s': %w", source, err)
+		rel, resolveErr := fs.ResolveLexicalPath(filepath.Clean(source), false, false)
+		if resolveErr != nil {
+			return fmt.Errorf("failed to calculate size for '%s': %w", source, resolveErr)
+		}
+		sourceRels = append(sourceRels, rel)
+	}
+
+	logger.L.Debug("calculating total size", "opId", opID)
+	totalBytes, totalFiles, err := fs.MeasureSources(sourceRels)
+	if err != nil {
+		return fmt.Errorf("failed to calculate size: %w", err)
+	}
+	tracker.TotalBytes += totalBytes
+	tracker.TotalFiles += totalFiles
+
+	// Reject copying a directory into itself or one of its descendants before
+	// creating the staging directory inside the destination.
+	realDest := fs.ActualPath(destRel)
+	for _, sourceRel := range sourceRels {
+		info, statErr := fs.SafeStat(sourceRel)
+		if statErr != nil || !info.IsDir() {
+			continue
+		}
+		realSource, evalErr := filepath.EvalSymlinks(fs.ActualPath(sourceRel))
+		if evalErr != nil {
+			continue
+		}
+		if isRelativePathWithinRoot(realSource, realDest) {
+			return fmt.Errorf("cannot copy a directory into itself or one of its descendants")
 		}
 	}
 
@@ -75,239 +116,151 @@ func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID 
 
 	logger.L.Info("starting copy operation", "size", FormatBytes(tracker.TotalBytes), "files", tracker.TotalFiles)
 
-	// Ensure destination directory exists
-	if err := os.MkdirAll(destDir, 0755); err != nil {
+	if err := fs.MkdirAll(destRel, 0o755); err != nil {
 		return fmt.Errorf("failed to create destination directory: %w", err)
 	}
 
-	// Copy each source to the temporary destination
-	for _, source := range sources {
+	shortID := opID
+	if len(shortID) > 8 {
+		shortID = shortID[:8]
+	}
+	tempDirName := ".file_opt_temp_" + shortID
+	tempRel := JoinRootRelative(destRel, tempDirName)
+
+	if err := fs.MkdirAll(tempRel, 0o755); err != nil {
+		return fmt.Errorf("failed to create temporary directory: %w", err)
+	}
+	defer fs.RemoveAll(tempRel)
+	logger.L.Debug("created copy temp dir", "path", fs.ActualPath(tempRel))
+
+	for i, sourceRel := range sourceRels {
 		if IsCanceled(opID) {
 			return fmt.Errorf("operation canceled")
 		}
-
-		// Get the base name of the source
-		baseName := filepath.Base(source)
-		// Ensure unique name in temp dir to avoid collisions between sources
-		tempPath := filepath.Join(tempDir, baseName)
-
-		// Check if source exists
-		sourceInfo, err := os.Stat(source)
-		if err != nil {
-			return fmt.Errorf("failed to stat source '%s': %w", source, err)
-		}
-
-		// Copy based on whether it's a file or directory
-		if sourceInfo.IsDir() {
-			if err := copyDir(source, tempPath, tracker, opID); err != nil {
-				return fmt.Errorf("failed to copy directory '%s': %w", source, err)
-			}
-		} else {
-			if err := copyFile(source, tempPath, tracker, opID); err != nil {
-				return fmt.Errorf("failed to copy file '%s': %w", source, err)
-			}
+		baseName := path.Base(sourceRel)
+		tempPath := JoinRootRelative(tempRel, baseName)
+		visited := make(map[string]bool)
+		if err := fs.copyEntry(sourceRel, tempPath, copyEntryOptions{
+			tracker: tracker,
+			opID:    opID,
+			naming:  UniqueSpaced,
+		}, visited); err != nil {
+			return fmt.Errorf("failed to copy '%s': %w", sources[i], err)
 		}
 	}
 
-	// Move all items from tempDir to destDir
-	tempEntries, err := os.ReadDir(tempDir)
+	tempEntries, err := fs.ReadDir(tempRel)
 	if err != nil {
 		return fmt.Errorf("failed to read temporary directory: %w", err)
 	}
 
-	var copiedPaths []string
+	// Journal only the primitive mutations performed during staging→destination
+	// finalization so a failure can restore moved entries back into staging
+	// without deleting pre-existing destination content (for example when a
+	// directory is merged into an existing destination directory).
+	journal := &moveJournal{}
 	var finalErr error
-
 	defer func() {
 		if finalErr != nil {
-			logger.L.Warn("copy failed halfway, cleaning up copied items")
-			for _, p := range copiedPaths {
-				os.RemoveAll(p)
-			}
+			logger.L.Warn("copy failed halfway, rolling back finalized items")
+			fs.rollbackMoveJournal(journal)
 		}
 	}()
 
+	moveOpts := moveEntryOptions{
+		tracker:                    tracker,
+		opID:                       "",
+		naming:                     UniqueSpaced,
+		dirProgressPerFile:         true,
+		fallbackMergeOnRenameError: true,
+		ignoreRemoveSourceError:    true,
+		journal:                    journal,
+	}
 	for _, entry := range tempEntries {
 		itemName := entry.Name()
-		tempPath := filepath.Join(tempDir, itemName)
-		destPath := filepath.Join(destDir, itemName)
+		tempPath := JoinRootRelative(tempRel, itemName)
+		destPath := JoinRootRelative(destRel, itemName)
 
-		if isSameDir {
-			// Same-directory paste: always use unique name (adds (1) since original exists)
-			if d, err := GetUniqueDestPath(destPath); err == nil {
-				destPath = d
-			} else {
+		if isSameDir || !entry.IsDir() {
+			uniquePath, uniqueErr := fs.UniquePath(destPath, UniqueSpaced)
+			if uniqueErr != nil {
+				finalErr = uniqueErr
 				return finalErr
 			}
-		} else if !entry.IsDir() {
-			// Cross-directory file paste: use unique name to avoid overwrite
-			if d, err := GetUniqueDestPath(destPath); err == nil {
-				destPath = d
-			} else {
-				return finalErr
-			}
+			destPath = uniquePath
 		}
 
-		if entry.IsDir() {
-			if err := moveDirWithMerge(tempPath, destPath, tracker, ""); err != nil {
-				finalErr = fmt.Errorf("failed to move directory from temp: %w", err)
-				return finalErr
-			}
-		} else {
-			if err := moveFile(tempPath, destPath, tracker); err != nil {
-				finalErr = fmt.Errorf("failed to move file from temp: %w", err)
-				return finalErr
-			}
+		if _, err := fs.moveEntry(tempPath, destPath, moveOpts); err != nil {
+			finalErr = fmt.Errorf("failed to move from temp: %w", err)
+			return finalErr
 		}
-		copiedPaths = append(copiedPaths, destPath)
 	}
 
-	// Log final completion
 	tracker.FinalLog()
-
 	return nil
 }
 
-// calculateSize recursively calculates the total size and file count
-func calculateSize(path string, tracker *ProgressTracker) error {
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-
-	if info.IsDir() {
-		entries, err := os.ReadDir(path)
+func absoluteCleanPaths(paths []string) ([]string, error) {
+	result := make([]string, len(paths))
+	for i, item := range paths {
+		abs, err := filepath.Abs(item)
 		if err != nil {
-			return err
+			return nil, err
 		}
-
-		for _, entry := range entries {
-			entryPath := filepath.Join(path, entry.Name())
-			if err := calculateSize(entryPath, tracker); err != nil {
-				return err
-			}
-		}
-	} else {
-		tracker.TotalBytes += info.Size()
-		tracker.TotalFiles++
+		result[i] = filepath.Clean(abs)
 	}
-
-	return nil
+	return result, nil
 }
 
-// copyFile copies a single file from src to dst with progress tracking
-// dst should already be a unique path (use GetUniqueDestPath if needed)
-func copyFile(src, dst string, tracker *ProgressTracker, opID string) error {
-	if HasTraversalComponent(src) || HasTraversalComponent(dst) {
-		return fmt.Errorf("invalid path")
+// defaultCopyMoveRoot derives a common rooted directory for the legacy
+// exported helpers that do not receive a repository root explicitly.
+func defaultCopyMoveRoot(sources []string, destDir string) (string, error) {
+	dirs := make([]string, 0, len(sources)+1)
+	for _, source := range sources {
+		abs, err := filepath.Abs(source)
+		if err != nil {
+			return "", err
+		}
+		dirs = append(dirs, filepath.Dir(filepath.Clean(abs)))
 	}
-	src = filepath.Clean(src)
-	dst = filepath.Clean(dst)
-	// Open source file
-	sourceFile, err := os.Open(src)
+	absDest, err := filepath.Abs(destDir)
 	if err != nil {
-		return fmt.Errorf("failed to open source file: %w", err)
+		return "", err
 	}
-	defer sourceFile.Close()
-
-	// Get source file info to preserve permissions
-	sourceInfo, err := sourceFile.Stat()
-	if err != nil {
-		return fmt.Errorf("failed to stat source file: %w", err)
+	if len(dirs) == 0 {
+		return existingCommonDir([]string{filepath.Clean(absDest)})
 	}
+	dirs = append(dirs, filepath.Clean(absDest))
+	return existingCommonDir(dirs)
+}
 
-	// Create destination file
-	destFile, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, sourceInfo.Mode())
-	if err != nil {
-		return fmt.Errorf("failed to create destination file: %w", err)
+func existingCommonDir(dirs []string) (string, error) {
+	if len(dirs) == 0 {
+		return "", fmt.Errorf("no paths provided")
 	}
-	defer destFile.Close()
-
-	// Copy the contents with progress tracking
-	buf := make([]byte, 32*1024) // 32KB buffer
+	root := filepath.Clean(dirs[0])
+	for _, dir := range dirs[1:] {
+		dir = filepath.Clean(dir)
+		for {
+			rel, err := filepath.Rel(root, dir)
+			if err == nil && !filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				break
+			}
+			parent := filepath.Dir(root)
+			if parent == root {
+				break
+			}
+			root = parent
+		}
+	}
 	for {
-		if IsCanceled(opID) {
-			return fmt.Errorf("operation canceled")
+		if info, err := os.Stat(root); err == nil && info.IsDir() {
+			return root, nil
 		}
-		n, err := sourceFile.Read(buf)
-		if n > 0 {
-			if _, writeErr := destFile.Write(buf[:n]); writeErr != nil {
-				if strings.Contains(writeErr.Error(), "no space left on device") {
-					return fmt.Errorf("Cloud storage quota exceeded or disk is full")
-				}
-				return fmt.Errorf("failed to write to destination file: %w", writeErr)
-			}
-			tracker.Update(int64(n))
+		parent := filepath.Dir(root)
+		if parent == root {
+			return "", fmt.Errorf("failed to determine filesystem root")
 		}
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return fmt.Errorf("failed to read from source file: %w", err)
-		}
+		root = parent
 	}
-
-	// Sync to ensure data is written to disk
-	if err := destFile.Sync(); err != nil {
-		return fmt.Errorf("failed to sync destination file: %w", err)
-	}
-
-	tracker.FileCompleted()
-
-	return nil
-}
-
-// copyDir recursively copies a directory from src to dst with progress tracking
-// Merges with existing destination directory if it exists
-func copyDir(src, dst string, tracker *ProgressTracker, opID string) error {
-	if HasTraversalComponent(src) || HasTraversalComponent(dst) {
-		return fmt.Errorf("invalid path")
-	}
-	src = filepath.Clean(src)
-	dst = filepath.Clean(dst)
-	// Get source directory info
-	sourceInfo, err := os.Stat(src)
-	if err != nil {
-		return fmt.Errorf("failed to stat source directory: %w", err)
-	}
-
-	// Create or merge with destination directory
-	if err := os.MkdirAll(dst, sourceInfo.Mode()); err != nil {
-		return fmt.Errorf("failed to create destination directory: %w", err)
-	}
-
-	// Read all entries in the source directory
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return fmt.Errorf("failed to read source directory: %w", err)
-	}
-
-	// Copy each entry
-	for _, entry := range entries {
-		if IsCanceled(opID) {
-			return fmt.Errorf("operation canceled")
-		}
-
-		sourcePath := filepath.Join(src, entry.Name())
-		destPath := filepath.Join(dst, entry.Name())
-
-		if entry.IsDir() {
-			// Recursively copy subdirectory (will merge if exists)
-			if err := copyDir(sourcePath, destPath, tracker, opID); err != nil {
-				return err
-			}
-		} else {
-			// Copy file with auto-rename if conflict
-			if d, err := GetUniqueDestPath(destPath); err == nil {
-				destPath = d
-			} else {
-				return err
-			}
-			if err := copyFile(sourcePath, destPath, tracker, opID); err != nil {
-				return err
-			}
-		}
-	}
-
-	return nil
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"go-file-server/internal/config"
+	"go-file-server/internal/util"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -115,4 +116,36 @@ func TestShareMutationServices_EnforceRecycleBinPolicy(t *testing.T) {
 	assert.ErrorIs(t, ShareDeletePermanentFiles(DeleteReq{Sources: []string{"child.txt"}}, cfg, viewScope, "", "test"), ErrShareForbidden)
 	assert.FileExists(t, filepath.Join(bin, "child.txt"))
 	assert.NoDirExists(t, filepath.Join(bin, "created"))
+}
+
+func TestShareMutationServices_SourceValidationAllowsBinRootedShareContent(t *testing.T) {
+	cfg := directShareConfig(t)
+	bin := filepath.Join(cfg.Server.FileRoot, ".cloud_reserve", ".cloud_delete")
+	require.NoError(t, os.MkdirAll(filepath.Join(bin, "folder"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "folder", "item.txt"), []byte("bin item"), 0o644))
+
+	resolved, err := resolveShareScope(cfg, ShareScope{AuthorizedPath: "/.cloud_delete", Authority: "modify"})
+	require.NoError(t, err)
+	fs, err := shareRootedFS(resolved)
+	require.NoError(t, err)
+	defer fs.Close()
+	require.NoError(t, fs.ValidateSourceTree("folder"))
+
+	// Ordinary shares still reject reserve/bin source escapes.
+	ordinaryCfg := directShareConfig(t)
+	ordinaryBin := filepath.Join(ordinaryCfg.Server.FileRoot, ".cloud_reserve", ".cloud_delete")
+	require.NoError(t, os.MkdirAll(ordinaryBin, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(ordinaryBin, "secret.txt"), []byte("secret"), 0o644))
+	require.NoError(t, os.Symlink(ordinaryBin, filepath.Join(ordinaryCfg.Server.FileRoot, "shared", "bin-link")))
+
+	ordinaryResolved, err := resolveShareScope(ordinaryCfg, ShareScope{AuthorizedPath: "shared", Authority: "modify"})
+	require.NoError(t, err)
+	ordinaryFS, err := shareRootedFS(ordinaryResolved)
+	require.NoError(t, err)
+	defer ordinaryFS.Close()
+
+	err = ordinaryFS.ValidateSourceTree("bin-link")
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrShareForbidden)
+	assert.ErrorIs(t, err, util.ErrPolicy)
 }

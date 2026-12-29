@@ -19,7 +19,10 @@ type preparedShareMutation struct {
 	destRel    string
 }
 
-func (scope *resolvedShareScope) openRoot() (*os.Root, error) {
+// shareRootedFS constructs the shared rooted filesystem wrapper for the
+// validated share scope, preserving share-specific containment policy and
+// ErrShareForbidden errors.
+func shareRootedFS(scope *resolvedShareScope) (*util.RootedFS, error) {
 	if !scope.rootInfo.IsDir() {
 		return nil, shareForbidden("the authorized share root is not a directory")
 	}
@@ -27,7 +30,27 @@ func (scope *resolvedShareScope) openRoot() (*os.Root, error) {
 	if err != nil {
 		return nil, shareForbidden("failed to open the authorized share root safely")
 	}
-	return root, nil
+	protectedSubtrees := make([]string, 0, 2)
+	for _, subtree := range []string{scope.reserveRealRoot, scope.binRealRoot} {
+		// A bin-rooted share is authorized inside these internal subtrees, so
+		// excluding ancestors of the authorized root keeps source validation
+		// usable there while ordinary shares still reject reserve/bin escapes.
+		if isPathWithinRoot(subtree, scope.authorizedRealRoot) {
+			continue
+		}
+		protectedSubtrees = append(protectedSubtrees, subtree)
+	}
+	return util.NewRootedFS(root, scope.authorizedRealRoot, util.RootedFSOptions{
+		AllowedRealPath: scope.allowedRealPath,
+		Forbidden:       shareForbidden,
+		ProtectedRoots: []string{
+			scope.authorizedRealRoot,
+			scope.realRepoRoot,
+			scope.reserveRealRoot,
+			scope.binRealRoot,
+		},
+		ProtectedSubtrees: protectedSubtrees,
+	}), nil
 }
 
 func validateShareName(name string) (string, error) {
@@ -41,10 +64,7 @@ func validateShareName(name string) (string, error) {
 }
 
 func joinRootRelative(parent, name string) string {
-	if parent == "" || parent == "." {
-		return name
-	}
-	return path.Join(parent, name)
+	return util.JoinRootRelative(parent, name)
 }
 
 func isExplicitPhysicalRootPath(scope *resolvedShareScope, requestedPath string) bool {
@@ -129,24 +149,31 @@ func prepareShareCopyOrMove(cfg *config.CloudConfig, input ShareScope, requests 
 		}
 	}
 
-	root, err := resolved.openRoot()
+	fs, err := shareRootedFS(resolved)
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer fs.Close()
+
+	preparedSourceRels := make([]string, 0, len(sourceRels))
 	for _, sourceRel := range sourceRels {
-		if err := validateRootedSourceTree(resolved, root, sourceRel); err != nil {
+		operationRel, err := fs.NoFollowRelative(sourceRel)
+		if err != nil {
 			return nil, err
 		}
+		if err := fs.ValidateSourceTree(operationRel); err != nil {
+			return nil, err
+		}
+		preparedSourceRels = append(preparedSourceRels, operationRel)
 	}
 
-	destRel, err := shareTargetOperationRel(resolved, destTarget)
+	destRel, err := fs.RelativeFromReal(destTarget.RealPath)
 	if err != nil {
 		return nil, err
 	}
 	return &preparedShareMutation{
 		scope:      resolved,
-		sourceRels: sourceRels,
+		sourceRels: preparedSourceRels,
 		destRel:    destRel,
 	}, nil
 }
@@ -175,32 +202,16 @@ func ShareCreateFolder(req CreateFolderReq, cfg *config.CloudConfig, input Share
 		return err
 	}
 
-	root, err := resolved.openRoot()
+	fs, err := shareRootedFS(resolved)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
-	targetRel, err := shareTargetOperationRel(resolved, target)
+	defer fs.Close()
+	targetRel, err := fs.RelativeFromReal(target.RealPath)
 	if err != nil {
 		return err
 	}
-	if targetRel != "." {
-		if err := root.MkdirAll(targetRel, 0o755); err != nil {
-			return fmt.Errorf("failed to create parent directories: %w", err)
-		}
-	}
-	newFolderRel := joinRootRelative(targetRel, folderName)
-	exists, err := existingRootedDestination(resolved, root, newFolderRel)
-	if err != nil {
-		return err
-	}
-	if exists {
-		return fmt.Errorf("folder already exists")
-	}
-	if err := root.Mkdir(newFolderRel, 0o755); err != nil {
-		return fmt.Errorf("failed to create folder: %w", err)
-	}
-	return nil
+	return fs.CreateFolder(targetRel, folderName)
 }
 
 func ShareRenameFile(req RenameReq, cfg *config.CloudConfig, input ShareScope) error {
@@ -227,27 +238,16 @@ func ShareRenameFile(req RenameReq, cfg *config.CloudConfig, input ShareScope) e
 		return err
 	}
 
-	root, err := resolved.openRoot()
+	fs, err := shareRootedFS(resolved)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
-	sourceRel, err := shareNoFollowOperationRel(resolved, target.RelativePath)
+	defer fs.Close()
+	sourceRel, err := fs.NoFollowRelative(target.RelativePath)
 	if err != nil {
 		return err
 	}
-	newRel := joinRootRelative(path.Dir(sourceRel), newName)
-	exists, err := existingRootedDestination(resolved, root, newRel)
-	if err != nil {
-		return err
-	}
-	if exists {
-		return fmt.Errorf("file name already exists")
-	}
-	if err := root.Rename(sourceRel, newRel); err != nil {
-		return fmt.Errorf("failed to rename file: %w", err)
-	}
-	return nil
+	return fs.RenameEntry(sourceRel, newName)
 }
 
 func ShareDeletePermanentFiles(req DeleteReq, cfg *config.CloudConfig, input ShareScope, requestID string, username string) error {
@@ -301,13 +301,25 @@ func shareDeleteFiles(req DeleteReq, cfg *config.CloudConfig, input ShareScope, 
 			return err
 		}
 		if permanent {
-			root, err := current.openRoot()
+			fs, err := shareRootedFS(current)
 			if err != nil {
 				return err
 			}
-			defer root.Close()
-			return deleteRootedPaths(root, currentRels, t, func(deletedSize int64) {
-				storage.SubtractUsage(deletedSize)
+			defer fs.Close()
+			operationRels := make([]string, 0, len(currentRels))
+			for _, relative := range currentRels {
+				operationRel, err := fs.NoFollowRelative(relative)
+				if err != nil {
+					return err
+				}
+				operationRels = append(operationRels, operationRel)
+			}
+			return fs.DeletePaths(operationRels, util.DeleteOptions{
+				Tracker:              t,
+				OnDeletedRegularOnly: true,
+				OnDeleted: func(deletedSize int64) {
+					storage.SubtractUsage(deletedSize)
+				},
 			})
 		}
 		return softDeleteSharePaths(current, currentRels, t)
@@ -350,25 +362,34 @@ func shareCopyOrMove(req CopyReq, cfg *config.CloudConfig, input ShareScope, req
 		if err != nil {
 			return err
 		}
-		root, err := currentPrepared.scope.openRoot()
+		fs, err := shareRootedFS(currentPrepared.scope)
 		if err != nil {
 			return err
 		}
-		defer root.Close()
+		defer fs.Close()
 
 		if move {
-			return moveRootedPaths(currentPrepared.scope, root, currentPrepared.sourceRels, currentPrepared.destRel, t, opID)
+			return fs.MoveEntries(currentPrepared.sourceRels, currentPrepared.destRel, util.MoveOptions{
+				Tracker: t,
+				OpID:    opID,
+				Naming:  util.UniqueSpaced,
+			})
 		}
 		var reservedSize int64
-		err = copyRootedPaths(currentPrepared.scope, root, currentPrepared.sourceRels, currentPrepared.destRel, t, opID, func(totalSize int64) error {
-			if config.AppCloudConfig != nil {
-				if err := storage.HasSufficientStorage(config.AppCloudConfig.StorageLimit, totalSize); err != nil {
-					return fmt.Errorf("storage limit exceeded")
+		err = fs.CopyPaths(currentPrepared.sourceRels, currentPrepared.destRel, util.CopyOptions{
+			Tracker: t,
+			OpID:    opID,
+			Naming:  util.UniqueSpaced,
+			OnSizeCalculated: func(totalSize int64) error {
+				if config.AppCloudConfig != nil {
+					if err := storage.HasSufficientStorage(config.AppCloudConfig.StorageLimit, totalSize); err != nil {
+						return fmt.Errorf("storage limit exceeded")
+					}
 				}
-			}
-			storage.AddUsage(totalSize)
-			reservedSize = totalSize
-			return nil
+				storage.AddUsage(totalSize)
+				reservedSize = totalSize
+				return nil
+			},
 		})
 		if err != nil {
 			storage.SubtractUsage(reservedSize)
