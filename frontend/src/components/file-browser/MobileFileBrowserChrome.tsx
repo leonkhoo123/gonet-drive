@@ -103,7 +103,7 @@ export function MobileFileBrowserChrome({
             <>
               <div
                 className={cn(
-                  "mobile-chrome-surface flex min-w-0 items-center gap-1 rounded-full border pl-1",
+                  "mobile-chrome-surface flex min-h-12 min-w-0 items-center gap-1 rounded-full border pl-1",
                   isScrolled ? "border-border/60" : "border-border/40",
                 )}
               >
@@ -129,7 +129,7 @@ export function MobileFileBrowserChrome({
                 </Button>
                 <span
                   data-selection-count
-                  className="min-w-0 truncate pr-2 text-base font-semibold text-foreground"
+                  className="min-w-0 truncate pr-4 text-base font-semibold leading-6 text-foreground"
                   aria-live="polite"
                 >
                   {isScrolled ? String(selectedCount) : `${String(selectedCount)} selected`}
@@ -139,7 +139,7 @@ export function MobileFileBrowserChrome({
                 type="button"
                 variant="ghost"
                 className={cn(
-                  "h-12 shrink-0 rounded-full px-4 text-[15px] font-semibold text-foreground",
+                  "h-12 shrink-0 rounded-full px-4 text-base font-semibold text-foreground",
                   isScrolled && "mobile-chrome-surface border border-border/60",
                 )}
                 onClick={onCancelSelection}
@@ -164,7 +164,7 @@ export function MobileFileBrowserChrome({
                 {!isScrolled && serverName && (
                   <span
                     data-mobile-server-name
-                    className="min-w-0 truncate text-sm font-semibold text-foreground"
+                    className="min-w-0 truncate text-base font-semibold text-foreground"
                     title={serverName}
                   >
                     {serverName}

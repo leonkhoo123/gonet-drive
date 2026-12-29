@@ -84,7 +84,8 @@ describe("MobileFileListItem", () => {
     expect(size).toBeVisible();
     expect(filename.compareDocumentPosition(modified) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(modified.compareDocumentPosition(size) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(modified.parentElement).toHaveClass("justify-between", "min-w-0");
+    expect(modified.parentElement).toHaveClass("justify-between", "min-w-0", "items-center", "text-sm", "leading-5");
+    expect(filename).toHaveClass("text-base", "leading-6");
     expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
     expect(getFileRow()).toHaveClass("pl-3");
     expect(getFileRow()).not.toHaveClass("pl-12", "rounded-xl");

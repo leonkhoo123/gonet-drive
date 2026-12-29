@@ -28,7 +28,7 @@ export function MobileClipboardToast({
 
   return (
     <div
-      className={`md:hidden absolute ${isSelectionMode ? "bottom-[calc(6.25rem+env(safe-area-inset-bottom))]" : "bottom-[calc(1rem+env(safe-area-inset-bottom))]"} left-1/2 -translate-x-1/2 z-50 flex w-max max-w-[calc(100%-1.5rem)] items-center gap-1.5 sm:gap-3 bg-popover text-popover-foreground border border-border/50 p-2 pl-3 sm:pl-4 rounded-full shadow-lg`}
+      className={`mobile-chrome-surface md:hidden absolute ${isSelectionMode ? "bottom-[calc(5.25rem+env(safe-area-inset-bottom))]" : "bottom-[calc(1rem+env(safe-area-inset-bottom))]"} left-1/2 -translate-x-1/2 z-50 flex w-max max-w-[calc(100%-1.5rem)] items-center gap-1.5 sm:gap-3 rounded-full border border-border/60 p-2 pl-3 sm:pl-4 text-card-foreground`}
     >
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <Clipboard className="h-5 w-5 shrink-0 text-muted-foreground" />

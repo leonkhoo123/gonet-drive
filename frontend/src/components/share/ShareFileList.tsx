@@ -237,7 +237,7 @@ export default function ShareFileList({
   const matchingCount = displayItems?.items?.length ?? 0;
   const totalCount = displayItems?.count ?? (displayItems?.folder_count ?? 0) + (displayItems?.file_count ?? 0);
   const footer = displayItems ? (
-    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[64px] md:min-h-[44px] border-t mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
+    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[44px] border-t mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
       {isSearchActive ? (
         <span>{matchingCount} matching of {totalCount} item(s)</span>
       ) : displayItems.folder_count !== undefined ? (
@@ -399,7 +399,7 @@ export default function ShareFileList({
                   })}
                 </div>
               ) : (
-                <div className="space-y-1">
+                <div className={useMobileLayout ? undefined : "space-y-1"}>
                   {displayItems.items.map((file, index) => {
                     const isSelected = selectedItems.has(file.name);
                     const isHidden = file.name.startsWith('.');

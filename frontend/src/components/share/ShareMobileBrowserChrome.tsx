@@ -8,6 +8,8 @@ import {
   File,
   FolderOpen,
   Info,
+  LayoutGrid,
+  List,
   Moon,
   RefreshCcw,
   Sun,
@@ -21,6 +23,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/components/theme-provider";
+import { usePreferences } from "@/context/PreferencesContext";
 import { encodeGuestPathToUrl, updateGuestRecycleBinSearch } from "@/utils/utils";
 import {
   MobileFileBrowserChrome,
@@ -101,6 +104,7 @@ export function ShareMobileBrowserChrome({
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { theme, setTheme } = useTheme();
+  const { viewMode, setViewMode } = usePreferences();
   const [isSystemDark, setIsSystemDark] = useState(false);
   const isNested = getGuestParentPath(currentPath, isSingleFile) !== null;
   const rootPath = "/";
@@ -155,6 +159,10 @@ export function ShareMobileBrowserChrome({
           <span>Select</span>
         </DropdownMenuItem>
       )}
+      <DropdownMenuItem onClick={() => { setViewMode(viewMode === "list" ? "grid" : "list"); }}>
+        {viewMode === "list" ? <LayoutGrid className="mr-2 h-4 w-4" /> : <List className="mr-2 h-4 w-4" />}
+        <span>{viewMode === "list" ? "Grid view" : "List view"}</span>
+      </DropdownMenuItem>
       <DropdownMenuItem onClick={onRefresh}>
         <RefreshCcw className={`mr-2 h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
         <span>Refresh</span>
@@ -227,7 +235,6 @@ export function ShareMobileBrowserChrome({
       onToggleSelectAll={onToggleSelectAll}
       onCancelSelection={onCancelSelection}
       leftControl={leftControl}
-      serverName={serviceName}
       rootLabel={rootLabel}
       rootIcon={isSingleFile ? <File className="text-primary" /> : isRecycleBin ? <Trash2 className="text-primary" /> : <FolderOpen className="text-primary" />}
       rootPath={rootPath}

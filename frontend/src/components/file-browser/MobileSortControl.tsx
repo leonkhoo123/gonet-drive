@@ -29,20 +29,25 @@ const sortLabel = (field?: SortField | null) => {
   return "Name";
 };
 
+// Keep text aligned with the section labels and Default item: move the
+// radio indicator to the right and use the same left padding (pl-2).
+const sortRadioItemClass =
+  "pl-2 pr-8 [&>span:first-child]:right-2 [&>span:first-child]:left-auto";
+
 function SortOptions({ sortField, sortOrder = "asc", setSortField, setSortOrder }: MobileSortProps) {
   return (
     <>
-      <DropdownMenuLabel className="text-xs text-muted-foreground">Sort by</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-sm text-muted-foreground">Sort by</DropdownMenuLabel>
       <DropdownMenuRadioGroup
         value={sortField ?? "name"}
         onValueChange={(value) => { setSortField?.(value as SortField); }}
       >
-        <DropdownMenuRadioItem value="name">Name</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="size">Size</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="modified">Modified</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="name" className={sortRadioItemClass}>Name</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="size" className={sortRadioItemClass}>Size</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="modified" className={sortRadioItemClass}>Modified</DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuLabel className="text-xs text-muted-foreground">Order</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-sm text-muted-foreground">Order</DropdownMenuLabel>
       <DropdownMenuRadioGroup
         value={sortOrder}
         onValueChange={(value) => {
@@ -50,13 +55,13 @@ function SortOptions({ sortField, sortOrder = "asc", setSortField, setSortOrder 
           if (!sortField) setSortField?.("name");
         }}
       >
-        <DropdownMenuRadioItem value="asc">Ascending</DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="desc">Descending</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="asc" className={sortRadioItemClass}>Ascending</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="desc" className={sortRadioItemClass}>Descending</DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => { setSortField?.(null); setSortOrder?.("asc"); }}>
-        <ArrowDownUp className="mr-2 h-4 w-4" />
-        Default (Name, ascending)
+        <span>Default (Name, ascending)</span>
+        <ArrowDownUp className="ml-auto h-4 w-4" />
       </DropdownMenuItem>
     </>
   );
@@ -71,7 +76,7 @@ export function MobileSortControl(props: MobileSortProps & { disabled?: boolean 
       size="sm"
       disabled={disabled}
       className={cn(
-        "h-10 rounded-full px-3 text-[13px] font-medium text-muted-foreground transition-colors",
+        "h-10 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors",
         disabled
           ? "cursor-not-allowed text-muted-foreground/50 opacity-60 grayscale hover:bg-transparent hover:text-muted-foreground/50"
           : "hover:bg-muted/40 hover:text-foreground",

@@ -167,7 +167,7 @@ function FileMetadata({ file }: { file: FileInterface }) {
   const modified = formatLastModified(file.modified);
 
   return (
-    <div className="mt-1.5 flex w-full min-w-0 items-center justify-between gap-2 text-xs leading-4 text-muted-foreground">
+    <div className="mt-1.5 flex w-full min-w-0 items-center justify-between gap-2 text-sm leading-5 text-muted-foreground">
       <TruncatedText
         text={modified}
         title={modified}
@@ -223,7 +223,7 @@ export function MobileFileListItem({
   const filename = (
     <TruncatedText
       text={displayName}
-      className="min-w-0 flex-1 text-sm font-medium leading-5 text-foreground"
+      className="min-w-0 flex-1 text-base font-medium leading-6 text-foreground"
     />
   );
 
@@ -279,7 +279,7 @@ export function MobileFileListItem({
           "relative w-full min-w-0 max-w-full cursor-pointer touch-manipulation select-none text-left transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
           isGrid
             ? "flex flex-col overflow-hidden rounded-lg p-3"
-            : cn("flex min-h-[76px] items-center py-2 pr-4", isSelectionMode ? "pl-12" : "pl-3"),
+            : cn("flex min-h-[64px] items-center py-1.5 pr-4", isSelectionMode ? "pl-12" : "pl-3"),
           isSelected
             ? "border border-primary/30 bg-primary/10 text-foreground"
             : "border border-transparent bg-transparent text-foreground @media(hover:hover):hover:bg-muted/30",
@@ -311,7 +311,7 @@ export function MobileFileListItem({
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <FilePreview file={file} isHidden={isHidden} viewMode={viewMode} allowRecycleBinAlias={allowRecycleBinAlias} />
             <div className={cn(
-              "flex min-w-0 flex-1 flex-col justify-center border-b py-1",
+              "flex min-w-0 flex-1 flex-col justify-center border-b py-0.5",
               isSelected ? "border-transparent" : "border-border/50",
               isHidden && "opacity-60",
             )}>

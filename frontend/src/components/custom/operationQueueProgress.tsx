@@ -262,7 +262,7 @@ export function OperationQueueProgress() {
             {/* Pop up panel with animation */}
             <div 
                 className={`
-                    w-[calc(100vw-2rem)] md:w-96 max-w-md shadow-xl bg-background rounded-lg border flex flex-col overflow-hidden mb-2
+                    w-[calc(100vw-2rem)] md:w-96 max-w-md shadow-xl bg-background rounded-3xl border flex flex-col overflow-hidden mb-2 md:rounded-lg
                     transition-all duration-300 ease-in-out origin-bottom-left
                     ${isExpanded ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-4 pointer-events-none absolute bottom-12'}
                 `}

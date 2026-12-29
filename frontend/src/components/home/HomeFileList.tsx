@@ -233,7 +233,7 @@ export default function HomeFileList({
   const matchingCount = displayItems?.items?.length ?? 0;
   const totalCount = displayItems?.count ?? (displayItems?.folder_count ?? 0) + (displayItems?.file_count ?? 0);
   const footer = displayItems ? (
-    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[64px] md:min-h-[44px] border-t mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
+    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[44px] border-t mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
       {isSearchActive ? (
         <span>{matchingCount} matching of {totalCount} item(s)</span>
       ) : displayItems.folder_count !== undefined ? (
@@ -295,7 +295,7 @@ export default function HomeFileList({
   const rowVirtualizer = useVirtualizer({
     count: displayItems?.items?.length ?? 0,
     getScrollElement: () => scrollElement,
-    estimateSize: () => isMobileViewport ? 80 : isTouchDevice ? 68 : 48,
+    estimateSize: () => (isMobileViewport || isTouchDevice) ? 68 : 48,
     // List items are absolutely positioned inside a virtual wrapper that starts at
     // the top of the scroller. paddingStart supplies the mobile chrome offset
     // once, without adding a second in-flow spacer to virtualized list mode.
@@ -432,7 +432,7 @@ export default function HomeFileList({
                           width: '100%',
                           transform: `translateY(${String(virtualRow.start)}px)`,
                         }}
-                        className="pb-1"
+                        className={useMobileLayout ? undefined : "pb-1"}
                       >
                         <FileListItem
                           key={file.name}

@@ -63,7 +63,7 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("button", { name: "Documents" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: /Sort files by Name/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toHaveClass("h-10", "rounded-full");
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toHaveClass("h-10", "rounded-full", "text-sm");
     expect(screen.getByRole("button", { name: /Sort files by Name/ })).not.toHaveClass("rounded-md", "border");
     expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "false");
     expect(screen.getByRole("banner").querySelector("[data-mobile-left-control]")).toHaveClass("bg-transparent", "shadow-none");
@@ -71,7 +71,8 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("rounded-full", "mobile-chrome-surface");
     expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).not.toHaveClass("shadow-none", "shadow-md");
     const currentSegment = screen.getByRole("button", { name: "Documents" });
-    expect(currentSegment).toHaveClass("font-semibold", "text-primary");
+    expect(currentSegment).toHaveClass("font-semibold", "text-primary", "text-base", "items-center", "leading-none");
+    expect(screen.getByRole("button", { name: "Home" })).toHaveClass("text-base", "items-center", "leading-none");
     expect(currentSegment).not.toHaveClass("bg-primary/10");
 
     await user.click(screen.getByRole("button", { name: "Open sidebar" }));
@@ -104,6 +105,8 @@ describe("MobileFileBrowserChrome", () => {
     const { callbacks } = renderChrome({ isSelectionMode: true });
 
     expect(screen.getByText("0 selected")).toBeVisible();
+    expect(screen.getByText("0 selected")).toHaveClass("pr-4", "text-base", "leading-6");
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass("text-base");
     expect(screen.getByRole("button", { name: /Sort files by Name/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Sort files by Name/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -152,6 +155,7 @@ describe("MobileFileBrowserChrome", () => {
     const { rerender, props } = renderChrome({ serverName: "Test Drive" });
 
     expect(screen.getByText("Test Drive")).toBeVisible();
+    expect(screen.getByText("Test Drive")).toHaveClass("text-base");
 
     rerender(<MobileFileBrowserChrome {...props} serverName="Test Drive" isScrolled />);
     expect(screen.queryByText("Test Drive")).not.toBeInTheDocument();

@@ -209,7 +209,8 @@
       0 0 0 rgb(0 0 0 / 0);
   }
   /* Mobile chrome surfaces: slightly gray in light mode, card-like in dark
-     mode, with a very subtle bottom-heavy shadow. */
+     mode, with a very subtle bottom-heavy shadow. Opaque fill, so no
+     backdrop blur is needed here. */
   .mobile-chrome-surface {
     background-color: var(--muted);
     background-color: color-mix(in oklab, var(--muted) 82%, var(--card));
@@ -217,8 +218,6 @@
       inset 0 1px 0 rgb(255 255 255 / 0.6),
       0 1px 1px rgb(0 0 0 / 0.04),
       0 4px 10px -6px rgb(0 0 0 / 0.16);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
   }
   .dark .mobile-chrome-surface {
     background-color: color-mix(in oklab, var(--card) 95%, transparent);
@@ -235,24 +234,48 @@
   .dark .mobile-chrome-bg {
     background-color: color-mix(in oklab, var(--card) 95%, transparent);
   }
-  /* Top fade + blur behind the scrolled mobile header. */
+  /* Top fade + blur behind the scrolled mobile header. Blur is strongest at
+     the very top of the screen and progressively dissolves to clear toward
+     the breadcrumb/bottom edge, iOS-style. */
   .mobile-top-fade {
     background: linear-gradient(
       to bottom,
-      color-mix(in oklab, var(--background) 92%, transparent) 0%,
-      color-mix(in oklab, var(--background) 70%, transparent) 55%,
+      color-mix(in oklab, var(--background) 94%, transparent) 0%,
+      color-mix(in oklab, var(--background) 82%, transparent) 22%,
+      color-mix(in oklab, var(--background) 58%, transparent) 46%,
+      color-mix(in oklab, var(--background) 30%, transparent) 70%,
+      color-mix(in oklab, var(--background) 10%, transparent) 88%,
       transparent 100%
     );
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
-    -webkit-mask-image: linear-gradient(to bottom, black 0%, black 55%, transparent 100%);
-    mask-image: linear-gradient(to bottom, black 0%, black 55%, transparent 100%);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      black 0%,
+      rgb(0 0 0 / 0.9) 18%,
+      rgb(0 0 0 / 0.66) 38%,
+      rgb(0 0 0 / 0.38) 58%,
+      rgb(0 0 0 / 0.14) 78%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      black 0%,
+      rgb(0 0 0 / 0.9) 18%,
+      rgb(0 0 0 / 0.66) 38%,
+      rgb(0 0 0 / 0.38) 58%,
+      rgb(0 0 0 / 0.14) 78%,
+      transparent 100%
+    );
   }
   .dark .mobile-top-fade {
     background: linear-gradient(
       to bottom,
-      color-mix(in oklab, var(--background) 94%, transparent) 0%,
-      color-mix(in oklab, var(--background) 72%, transparent) 55%,
+      color-mix(in oklab, var(--background) 96%, transparent) 0%,
+      color-mix(in oklab, var(--background) 84%, transparent) 22%,
+      color-mix(in oklab, var(--background) 60%, transparent) 46%,
+      color-mix(in oklab, var(--background) 32%, transparent) 70%,
+      color-mix(in oklab, var(--background) 10%, transparent) 88%,
       transparent 100%
     );
   }

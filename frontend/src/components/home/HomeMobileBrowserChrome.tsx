@@ -9,6 +9,8 @@ import {
   EyeOff,
   House,
   Info,
+  LayoutGrid,
+  List,
   LogOut,
   Menu,
   Monitor,
@@ -104,11 +106,12 @@ export function HomeMobileBrowserChrome({
 }: HomeMobileBrowserChromeProps) {
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
-  const { showHidden, setShowHidden } = usePreferences();
+  const { showHidden, setShowHidden, viewMode, setViewMode } = usePreferences();
   const [isAdmin, setIsAdmin] = useState(false);
   const [devicesModalOpen, setDevicesModalOpen] = useState(false);
   const [integrityModalOpen, setIntegrityModalOpen] = useState(false);
   const swRegistrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined);
+  const isHomeRoot = currentPath === "/";
   const isRecycleBin = currentPath === "/.cloud_delete" || currentPath.startsWith("/.cloud_delete/");
   const isRecycleBinRoot = isOwnerRecycleBinRoot(currentPath);
 
@@ -179,6 +182,10 @@ export function HomeMobileBrowserChrome({
         <CheckSquare className="mr-2 h-4 w-4" />
         <span>Select</span>
       </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => { setViewMode(viewMode === "list" ? "grid" : "list"); }}>
+        {viewMode === "list" ? <LayoutGrid className="mr-2 h-4 w-4" /> : <List className="mr-2 h-4 w-4" />}
+        <span>{viewMode === "list" ? "Grid view" : "List view"}</span>
+      </DropdownMenuItem>
       <DropdownMenuItem onClick={onRefresh}>
         <RefreshCcw className={`mr-2 h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
         <span>Refresh</span>
@@ -216,41 +223,45 @@ export function HomeMobileBrowserChrome({
         </DropdownMenuItem>
       )}
 
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={(event) => { event.preventDefault(); toggleTheme(); }}>
-        {theme === "light" ? <Sun className="mr-2 h-4 w-4" /> : theme === "dark" ? <Moon className="mr-2 h-4 w-4" /> : <Monitor className="mr-2 h-4 w-4" />}
-        <span>Theme: {theme.charAt(0).toUpperCase() + theme.slice(1)}</span>
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => { setShowHidden(!showHidden); }}>
-        {showHidden ? <Eye className="mr-2 h-4 w-4" /> : <EyeOff className="mr-2 h-4 w-4" />}
-        <span>{showHidden ? "Hide Hidden Files" : "Show Hidden Files"}</span>
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => { setDevicesModalOpen(true); }}>
-        <MonitorSmartphone className="mr-2 h-4 w-4" />
-        <span>Devices</span>
-      </DropdownMenuItem>
-      {isAdmin && (
-        <DropdownMenuItem onClick={() => { void navigate("/admin"); }}>
-          <Sliders className="mr-2 h-4 w-4" />
-          <span>Manage Cloud</span>
-        </DropdownMenuItem>
-      )}
-      {isAdmin && (
-        <DropdownMenuItem onClick={() => { setIntegrityModalOpen(true); }}>
-          <ScanSearch className="mr-2 h-4 w-4" />
-          <span>Video Integrity Check</span>
-        </DropdownMenuItem>
-      )}
+      {isHomeRoot && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={(event) => { event.preventDefault(); toggleTheme(); }}>
+            {theme === "light" ? <Sun className="mr-2 h-4 w-4" /> : theme === "dark" ? <Moon className="mr-2 h-4 w-4" /> : <Monitor className="mr-2 h-4 w-4" />}
+            <span>Theme: {theme.charAt(0).toUpperCase() + theme.slice(1)}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => { setShowHidden(!showHidden); }}>
+            {showHidden ? <Eye className="mr-2 h-4 w-4" /> : <EyeOff className="mr-2 h-4 w-4" />}
+            <span>{showHidden ? "Hide Hidden Files" : "Show Hidden Files"}</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => { setDevicesModalOpen(true); }}>
+            <MonitorSmartphone className="mr-2 h-4 w-4" />
+            <span>Devices</span>
+          </DropdownMenuItem>
+          {isAdmin && (
+            <DropdownMenuItem onClick={() => { void navigate("/admin"); }}>
+              <Sliders className="mr-2 h-4 w-4" />
+              <span>Manage Cloud</span>
+            </DropdownMenuItem>
+          )}
+          {isAdmin && (
+            <DropdownMenuItem onClick={() => { setIntegrityModalOpen(true); }}>
+              <ScanSearch className="mr-2 h-4 w-4" />
+              <span>Video Integrity Check</span>
+            </DropdownMenuItem>
+          )}
 
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => { void handleReload(); }}>
-        <RefreshCcw className="mr-2 h-4 w-4" />
-        <span>Reload App</span>
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => { void handleLogout(); }} className="text-destructive focus:text-destructive">
-        <LogOut className="mr-2 h-4 w-4" />
-        <span>Log Out</span>
-      </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => { void handleReload(); }}>
+            <RefreshCcw className="mr-2 h-4 w-4" />
+            <span>Reload App</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => { void handleLogout(); }} className="text-destructive focus:text-destructive">
+            <LogOut className="mr-2 h-4 w-4" />
+            <span>Log Out</span>
+          </DropdownMenuItem>
+        </>
+      )}
     </>
   );
 
@@ -291,7 +302,7 @@ export function HomeMobileBrowserChrome({
         onToggleSelectAll={onToggleSelectAll}
         onCancelSelection={onCancelSelection}
         leftControl={leftControl}
-        serverName={serverName}
+        serverName={currentPath === "/" ? serverName : undefined}
         rootLabel="Home"
         rootIcon={<House className="text-primary" />}
         breadcrumbSegments={getOwnerBreadcrumbSegments(currentPath)}

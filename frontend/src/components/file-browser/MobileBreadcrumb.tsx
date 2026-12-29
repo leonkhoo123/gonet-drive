@@ -62,7 +62,7 @@ export function MobileBreadcrumb({
           aria-label={rootLabel}
           title={rootLabel}
           className={cn(
-            "mobile-chrome-bg sticky left-0 z-10 flex h-11 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-[15px] transition-colors",
+            "mobile-chrome-bg sticky left-0 z-10 flex h-11 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-base leading-none transition-colors",
             isRootCurrent
               ? "font-semibold text-primary"
               : "font-medium text-foreground hover:bg-muted",
@@ -76,21 +76,21 @@ export function MobileBreadcrumb({
 
         {segments.map((segment) => (
           <div key={segment.path} className="flex shrink-0 items-center">
-            <ChevronRight className="mx-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+            <ChevronRight className="mx-0.5 h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
             <button
               type="button"
               onClick={() => { navigate(segment.path); }}
               aria-current={segment.isCurrent ? "page" : undefined}
               title={segment.label}
               className={cn(
-                "h-11 max-w-44 truncate rounded-full px-3 text-[15px] transition-colors",
+                "flex h-11 max-w-44 items-center rounded-full px-3 text-base leading-none transition-colors",
                 segment.isCurrent
                   ? "font-semibold text-primary"
                   : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
                 segment.isHidden && "opacity-60",
               )}
             >
-              {segment.label}
+              <span className="truncate">{segment.label}</span>
             </button>
           </div>
         ))}

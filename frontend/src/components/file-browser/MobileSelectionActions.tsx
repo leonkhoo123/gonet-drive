@@ -56,19 +56,19 @@ export function MobileSelectionActions({
       aria-label="Selected file actions"
       data-mobile-selection-actions
       onClick={(event) => { event.stopPropagation(); }}
-      className="mobile-chrome-surface absolute inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-stretch rounded-full border border-border/60 p-1.5 text-card-foreground md:hidden"
+      className="mobile-chrome-surface absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center justify-center gap-0.5 rounded-full border border-border/60 p-1 text-card-foreground md:hidden"
     >
       {canModify && !inRecycleBin && (
         <Button
           type="button"
           variant="ghost"
-          className="h-14 min-w-0 flex-1 rounded-full p-0"
+          className="h-11 w-11 shrink-0 rounded-full p-0"
           onClick={onCut}
           disabled={selectedCount === 0}
           aria-label="Cut selected items"
           title="Cut"
         >
-          <Scissors className="h-6 w-6" />
+          <Scissors className="size-7" />
         </Button>
       )}
 
@@ -76,13 +76,13 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-14 min-w-0 flex-1 rounded-full p-0"
+          className="h-11 w-11 shrink-0 rounded-full p-0"
           onClick={onCopy}
           disabled={selectedCount === 0}
           aria-label="Copy selected items"
           title="Copy"
         >
-          <Copy className="h-6 w-6" />
+          <Copy className="size-7" />
         </Button>
       )}
 
@@ -90,13 +90,13 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-14 min-w-0 flex-1 rounded-full p-0"
+          className="h-11 w-11 shrink-0 rounded-full p-0"
           onClick={onDownload}
           disabled={selectedCount === 0}
           aria-label="Download selected items"
           title="Download"
         >
-          <Download className="h-6 w-6" />
+          <Download className="size-7" />
         </Button>
       )}
 
@@ -104,13 +104,13 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-14 min-w-0 flex-1 rounded-full p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="h-11 w-11 shrink-0 rounded-full p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
           onClick={onDelete}
           disabled={selectedCount === 0 || isRecycleBinSelected}
           aria-label={isRecycleBin ? "Delete selected items permanently" : "Delete selected items"}
           title="Delete"
         >
-          <Trash2 className="h-6 w-6" />
+          <Trash2 className="size-7" />
         </Button>
       )}
 
@@ -120,13 +120,13 @@ export function MobileSelectionActions({
             type="button"
             variant="ghost"
             className={cn(
-              "h-14 min-w-0 flex-1 rounded-full p-0",
+              "h-11 w-11 shrink-0 rounded-full p-0",
               !canModify && "text-foreground",
             )}
             aria-label="More selected item actions"
             title="More"
           >
-            <MoreHorizontal className="h-6 w-6" />
+            <MoreHorizontal className="size-7" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" sideOffset={10} className="w-52">
