@@ -14,7 +14,6 @@ export interface MobileFileSelectionIndicatorProps {
 export function MobileFileSelectionIndicator({
   fileName,
   isSelected,
-  isSelectionMode,
   viewMode,
   onSelect,
 }: MobileFileSelectionIndicatorProps) {
@@ -52,14 +51,10 @@ export function MobileFileSelectionIndicator({
       <span
         aria-hidden="true"
         className={cn(
-          "flex size-6 items-center justify-center rounded-full border-2 transition-colors motion-reduce:transition-none",
+          "flex size-6 items-center justify-center rounded-full border-[1.5px] transition-colors motion-reduce:transition-none",
           isSelected
             ? "border-primary bg-primary text-primary-foreground"
-            : cn(
-                "bg-background text-primary",
-                isSelectionMode ? "border-primary" : "border-muted-foreground/70",
-                viewMode === "grid" && "shadow-xs",
-              ),
+            : "border-muted-foreground/50 bg-background text-primary",
         )}
       >
         {isSelected && <Check className="size-4" strokeWidth={3} />}

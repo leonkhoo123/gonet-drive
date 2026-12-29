@@ -171,28 +171,6 @@ export default function HomePage() {
     setChromeHeight,
   } = useMobileScrollState(`${isMobileViewport ? "mobile" : "desktop"}\u0000${currentPath}\u0000${searchQuery}\u0000${isSearchOpen ? "open" : "closed"}`);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const folderInputRef = useRef<HTMLInputElement>(null);
-  const resetMobileFileInputs = () => {
-    if (fileInputRef.current) fileInputRef.current.value = "";
-    if (folderInputRef.current) folderInputRef.current.value = "";
-  };
-  const handleMobileFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    try {
-      if (canUploadRef.current && event.target.files && event.target.files.length > 0) {
-        void handleUploadFiles(Array.from(event.target.files), currentPath);
-      }
-    } finally {
-      resetMobileFileInputs();
-    }
-  };
-  const chooseUploadFiles = () => {
-    if (canUploadRef.current) fileInputRef.current?.click();
-  };
-  const chooseUploadFolder = () => {
-    if (canUploadRef.current) folderInputRef.current?.click();
-  };
-
   const selectedItemName = selectedItems.size === 1 ? [...selectedItems][0] : null;
   const selectedFolderItem = selectedItemName
     ? (items?.items ?? []).find(i => i.name === selectedItemName && i.type === 'dir')
@@ -272,6 +250,7 @@ export default function HomePage() {
         }}>
           {isMobileViewport && !isSidebarOpen && <HomeMobileBrowserChrome
             currentPath={currentPath}
+            serverName={healthData?.service_name}
             isFolderEmpty={!items?.items || items.items.length === 0}
             isRefreshing={isLoading}
             isScrolled={isScrolled}
@@ -283,13 +262,11 @@ export default function HomePage() {
             clipboardOperation={clipboardItems.operation}
             clipboardSourceDir={clipboardItems.sourceDir}
             onToggleSidebar={toggleSidebar}
+            onBack={handleBack}
             onEnterSelectionMode={handleEnterSelectionMode}
             onCancelSelection={handleClearSelection}
             onToggleSelectAll={handleToggleSelectAll}
             onRefresh={() => { void handleRefresh(); }}
-            onCreateFolder={handleCreateFolder}
-            onChooseUploadFiles={chooseUploadFiles}
-            onChooseUploadFolder={chooseUploadFolder}
             onPaste={() => { void handlePaste(); }}
             onDownload={() => { handleDownload(); }}
             onProperties={(name, isCurrentDir) => { void handleProperties(name, isCurrentDir); }}
@@ -442,24 +419,6 @@ export default function HomePage() {
             isRecycleBin={isRecycleBin}
           />
         )}
-
-        <input
-          type="file"
-          multiple
-          className="hidden"
-          aria-label="Upload files"
-          ref={fileInputRef}
-          onChange={handleMobileFileChange}
-        />
-        <input
-          type="file"
-          multiple
-          className="hidden"
-          aria-label="Upload folder"
-          ref={folderInputRef}
-          {...{ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>}
-          onChange={handleMobileFileChange}
-        />
 
         {isMobileViewport && !isRecycleBin && (
           <MobileFloatingActionButton

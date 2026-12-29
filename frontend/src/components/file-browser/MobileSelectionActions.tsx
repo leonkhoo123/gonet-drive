@@ -56,19 +56,19 @@ export function MobileSelectionActions({
       aria-label="Selected file actions"
       data-mobile-selection-actions
       onClick={(event) => { event.stopPropagation(); }}
-      className="absolute inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-stretch rounded-2xl border border-border/60 bg-card/95 p-1 text-card-foreground shadow-xl backdrop-blur-md md:hidden"
+      className="mobile-chrome-surface absolute inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-stretch rounded-full border border-border/60 p-1.5 text-card-foreground md:hidden"
     >
       {canModify && !inRecycleBin && (
         <Button
           type="button"
           variant="ghost"
-          className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl px-0 text-[11px] font-medium"
+          className="h-14 min-w-0 flex-1 rounded-full p-0"
           onClick={onCut}
           disabled={selectedCount === 0}
           aria-label="Cut selected items"
+          title="Cut"
         >
-          <Scissors className="h-5 w-5" />
-          <span>Cut</span>
+          <Scissors className="h-6 w-6" />
         </Button>
       )}
 
@@ -76,13 +76,13 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl px-0 text-[11px] font-medium"
+          className="h-14 min-w-0 flex-1 rounded-full p-0"
           onClick={onCopy}
           disabled={selectedCount === 0}
           aria-label="Copy selected items"
+          title="Copy"
         >
-          <Copy className="h-5 w-5" />
-          <span>Copy</span>
+          <Copy className="h-6 w-6" />
         </Button>
       )}
 
@@ -90,13 +90,13 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl px-0 text-[11px] font-medium"
+          className="h-14 min-w-0 flex-1 rounded-full p-0"
           onClick={onDownload}
           disabled={selectedCount === 0}
           aria-label="Download selected items"
+          title="Download"
         >
-          <Download className="h-5 w-5" />
-          <span>Download</span>
+          <Download className="h-6 w-6" />
         </Button>
       )}
 
@@ -104,13 +104,13 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl px-0 text-[11px] font-medium text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="h-14 min-w-0 flex-1 rounded-full p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
           onClick={onDelete}
           disabled={selectedCount === 0 || isRecycleBinSelected}
           aria-label={isRecycleBin ? "Delete selected items permanently" : "Delete selected items"}
+          title="Delete"
         >
-          <Trash2 className="h-5 w-5" />
-          <span>Delete</span>
+          <Trash2 className="h-6 w-6" />
         </Button>
       )}
 
@@ -120,18 +120,18 @@ export function MobileSelectionActions({
             type="button"
             variant="ghost"
             className={cn(
-              "h-14 min-w-0 flex-1 flex-col gap-1 rounded-xl px-0 text-[11px] font-medium",
+              "h-14 min-w-0 flex-1 rounded-full p-0",
               !canModify && "text-foreground",
             )}
             aria-label="More selected item actions"
+            title="More"
           >
-            <MoreHorizontal className="h-5 w-5" />
-            <span>More</span>
+            <MoreHorizontal className="h-6 w-6" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" sideOffset={10} className="w-52">
-          {canModify && !inRecycleBin && (
-            <DropdownMenuItem disabled={!canRename} onClick={onRename}>
+          {canModify && canRename && (
+            <DropdownMenuItem onClick={onRename}>
               <Pencil className="mr-2 h-4 w-4" />
               <span>Rename</span>
             </DropdownMenuItem>

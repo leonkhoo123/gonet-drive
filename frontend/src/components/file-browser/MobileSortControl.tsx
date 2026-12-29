@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowDownUp, ArrowUp, ListFilter } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,30 +62,41 @@ function SortOptions({ sortField, sortOrder = "asc", setSortField, setSortOrder 
   );
 }
 
-export function MobileSortControl(props: MobileSortProps) {
-  const { sortField, sortOrder = "asc" } = props;
+export function MobileSortControl(props: MobileSortProps & { disabled?: boolean }) {
+  const { sortField, sortOrder = "asc", disabled = false } = props;
+  const trigger = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      disabled={disabled}
+      className={cn(
+        "h-10 rounded-full px-3 text-[13px] font-medium text-muted-foreground transition-colors",
+        disabled
+          ? "cursor-not-allowed text-muted-foreground/50 opacity-60 grayscale hover:bg-transparent hover:text-muted-foreground/50"
+          : "hover:bg-muted/40 hover:text-foreground",
+      )}
+      aria-label={`Sort files by ${sortLabel(sortField)}, ${sortOrder === "asc" ? "ascending" : "descending"}`}
+      title="Sort files"
+    >
+      <ListFilter className="mr-1 h-4 w-4" />
+      {sortLabel(sortField)}
+      {sortOrder === "asc" ? <ArrowUp className="ml-1 h-3.5 w-3.5" /> : <ArrowDown className="ml-1 h-3.5 w-3.5" />}
+    </Button>
+  );
 
   return (
     <div className="mt-1 flex h-10 items-center justify-end px-1">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-9 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-            aria-label={`Sort files by ${sortLabel(sortField)}, ${sortOrder === "asc" ? "ascending" : "descending"}`}
-            title="Sort files"
-          >
-            <ListFilter className="mr-1 h-4 w-4" />
-            {sortLabel(sortField)}
-            {sortOrder === "asc" ? <ArrowUp className="ml-1 h-3.5 w-3.5" /> : <ArrowDown className="ml-1 h-3.5 w-3.5" />}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <SortOptions {...props} />
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {disabled ? trigger : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            {trigger}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <SortOptions {...props} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }

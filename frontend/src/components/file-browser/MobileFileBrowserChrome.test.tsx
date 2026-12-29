@@ -63,12 +63,16 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("button", { name: "Documents" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: /Sort files by Name/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toHaveClass("h-9", "rounded-md");
-    expect(screen.getByRole("button", { name: /Sort files by Name/ })).not.toHaveClass("rounded-full", "border");
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toHaveClass("h-10", "rounded-full");
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).not.toHaveClass("rounded-md", "border");
     expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "false");
     expect(screen.getByRole("banner").querySelector("[data-mobile-left-control]")).toHaveClass("bg-transparent", "shadow-none");
     expect(screen.getByRole("banner").querySelector("[data-mobile-right-controls]")).toHaveClass("bg-transparent", "shadow-none");
-    expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("rounded-full", "shadow-none");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("rounded-full", "mobile-chrome-surface");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).not.toHaveClass("shadow-none", "shadow-md");
+    const currentSegment = screen.getByRole("button", { name: "Documents" });
+    expect(currentSegment).toHaveClass("font-semibold", "text-primary");
+    expect(currentSegment).not.toHaveClass("bg-primary/10");
 
     await user.click(screen.getByRole("button", { name: "Open sidebar" }));
     await user.click(screen.getByRole("button", { name: "Search this folder" }));
@@ -87,16 +91,21 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.queryByRole("button", { name: /Sort files by/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Search this folder" })).toBeVisible();
     expect(screen.getByRole("button", { name: "More options" })).toBeVisible();
-    expect(screen.getByRole("banner").querySelector("[data-mobile-left-control]")).toHaveClass("bg-card/95", "shadow-md");
-    expect(screen.getByRole("banner").querySelector("[data-mobile-right-controls]")).toHaveClass("rounded-full", "bg-card/95", "shadow-md");
-    expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("shadow-md");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-left-control]")).toHaveClass("mobile-chrome-surface", "border-border/60");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-right-controls]")).toHaveClass("rounded-full", "mobile-chrome-surface", "border-border/60");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("mobile-chrome-surface");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).not.toHaveClass("shadow-md");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-left-control]")).not.toHaveClass("shadow-md");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-right-controls]")).not.toHaveClass("shadow-md");
   });
 
-  it("renders zero-item Select mode with Cancel and visible-item select-all", async () => {
+  it("renders zero-item Select mode with Cancel, disabled sort and visible-item select-all", async () => {
     const user = userEvent.setup();
     const { callbacks } = renderChrome({ isSelectionMode: true });
 
     expect(screen.getByText("0 selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Open sidebar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Search this folder" })).not.toBeInTheDocument();
@@ -121,6 +130,34 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.getByText("1 selected")).toBeVisible();
     expect(screen.queryByPlaceholderText("Search this folder...")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More options" })).not.toBeInTheDocument();
+  });
+
+  it("hides the selected suffix and never shows a partial-selection minus when scrolled", () => {
+    const { rerender, props } = renderChrome({ isSelectionMode: true, selectedCount: 2 });
+
+    expect(screen.getByText("2 selected")).toBeVisible();
+    const selectAllButton = screen.getByRole("button", { name: "Select all visible items" });
+    expect(selectAllButton).not.toHaveAttribute("aria-pressed", "true");
+    expect(selectAllButton.querySelector("svg")).toBeNull();
+
+    rerender(<MobileFileBrowserChrome {...props} isScrolled />);
+    expect(screen.queryByText("2 selected")).not.toBeInTheDocument();
+    expect(screen.getByText("2")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Sort files by/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select all visible items" }).querySelector("svg")).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
+  });
+
+  it("shows the server name beside the left control only when not scrolled or selecting", () => {
+    const { rerender, props } = renderChrome({ serverName: "Test Drive" });
+
+    expect(screen.getByText("Test Drive")).toBeVisible();
+
+    rerender(<MobileFileBrowserChrome {...props} serverName="Test Drive" isScrolled />);
+    expect(screen.queryByText("Test Drive")).not.toBeInTheDocument();
+
+    rerender(<MobileFileBrowserChrome {...props} serverName="Test Drive" isSelectionMode />);
+    expect(screen.queryByText("Test Drive")).not.toBeInTheDocument();
   });
 
   it("keeps the existing search input usable in the normal header", () => {

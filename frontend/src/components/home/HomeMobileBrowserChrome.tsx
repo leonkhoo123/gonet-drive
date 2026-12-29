@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  ArrowLeft,
   CheckSquare,
   Clipboard,
   Download,
   Eye,
   EyeOff,
-  FolderPlus,
   House,
   Info,
-  LayoutGrid,
-  List,
   LogOut,
   Menu,
   Monitor,
@@ -22,8 +20,6 @@ import {
   Sliders,
   Sun,
   Trash2,
-  Upload,
-  FolderUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useRegisterSW } from "virtual:pwa-register/react";
@@ -42,11 +38,12 @@ import {
   MobileFileBrowserChrome,
   type MobileFileSearchProps,
 } from "@/components/file-browser/MobileFileBrowserChrome";
-import { MobileSortMenuItems, type MobileSortProps } from "@/components/file-browser/MobileSortControl";
+import type { MobileSortProps } from "@/components/file-browser/MobileSortControl";
 import { getOwnerBreadcrumbSegments, isOwnerRecycleBinRoot } from "@/components/file-browser/paths";
 
 interface HomeMobileBrowserChromeProps {
   currentPath: string;
+  serverName?: string;
   isFolderEmpty: boolean;
   isRefreshing: boolean;
   isScrolled: boolean;
@@ -58,13 +55,11 @@ interface HomeMobileBrowserChromeProps {
   clipboardOperation: "cut" | "copy" | null;
   clipboardSourceDir?: string;
   onToggleSidebar: () => void;
+  onBack: () => void;
   onEnterSelectionMode: () => void;
   onCancelSelection: () => void;
   onToggleSelectAll: () => void;
   onRefresh: () => void;
-  onCreateFolder: () => void;
-  onChooseUploadFiles: () => void;
-  onChooseUploadFolder: () => void;
   onPaste: () => void;
   onDownload: () => void;
   onProperties: (fileName?: string, isCurrentDir?: boolean) => void;
@@ -79,6 +74,7 @@ interface HomeMobileBrowserChromeProps {
 
 export function HomeMobileBrowserChrome({
   currentPath,
+  serverName,
   isFolderEmpty,
   isRefreshing,
   isScrolled,
@@ -90,13 +86,11 @@ export function HomeMobileBrowserChrome({
   clipboardOperation,
   clipboardSourceDir,
   onToggleSidebar,
+  onBack,
   onEnterSelectionMode,
   onCancelSelection,
   onToggleSelectAll,
   onRefresh,
-  onCreateFolder,
-  onChooseUploadFiles,
-  onChooseUploadFolder,
   onPaste,
   onDownload,
   onProperties,
@@ -110,7 +104,7 @@ export function HomeMobileBrowserChrome({
 }: HomeMobileBrowserChromeProps) {
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
-  const { showHidden, setShowHidden, viewMode, setViewMode } = usePreferences();
+  const { showHidden, setShowHidden } = usePreferences();
   const [isAdmin, setIsAdmin] = useState(false);
   const [devicesModalOpen, setDevicesModalOpen] = useState(false);
   const [integrityModalOpen, setIntegrityModalOpen] = useState(false);
@@ -185,29 +179,11 @@ export function HomeMobileBrowserChrome({
         <CheckSquare className="mr-2 h-4 w-4" />
         <span>Select</span>
       </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => { setViewMode(viewMode === "list" ? "grid" : "list"); }}>
-        {viewMode === "list" ? <LayoutGrid className="mr-2 h-4 w-4" /> : <List className="mr-2 h-4 w-4" />}
-        <span>{viewMode === "list" ? "Grid view" : "List view"}</span>
-      </DropdownMenuItem>
-      <MobileSortMenuItems {...sortProps} />
       <DropdownMenuItem onClick={onRefresh}>
         <RefreshCcw className={`mr-2 h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
         <span>Refresh</span>
       </DropdownMenuItem>
 
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => { if (!isRecycleBin) onCreateFolder(); }} disabled={isRecycleBin}>
-        <FolderPlus className="mr-2 h-4 w-4" />
-        <span>Create Folder</span>
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => { if (!isRecycleBin) onChooseUploadFiles(); }} disabled={isRecycleBin}>
-        <Upload className="mr-2 h-4 w-4" />
-        <span>Upload File</span>
-      </DropdownMenuItem>
-      <DropdownMenuItem onClick={() => { if (!isRecycleBin) onChooseUploadFolder(); }} disabled={isRecycleBin}>
-        <FolderUp className="mr-2 h-4 w-4" />
-        <span>Upload Folder</span>
-      </DropdownMenuItem>
       {clipboardItemsCount > 0 && (
         <DropdownMenuItem
           onClick={() => { if (!isRecycleBin) onPaste(); }}
@@ -278,17 +254,29 @@ export function HomeMobileBrowserChrome({
     </>
   );
 
-  const sidebarButton = () => (
+  const leftControl = currentPath !== "/" ? (
     <Button
       type="button"
       variant="ghost"
       size="icon"
-      className="h-11 w-11 rounded-full text-foreground"
+      className="h-12 w-12 rounded-full text-foreground"
+      onClick={onBack}
+      aria-label="Back to parent folder"
+      title="Back to parent folder"
+    >
+      <ArrowLeft className="h-6 w-6" />
+    </Button>
+  ) : (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="h-12 w-12 rounded-full text-foreground"
       onClick={onToggleSidebar}
       aria-label="Open sidebar"
       title="Open sidebar"
     >
-      <Menu className="h-5 w-5" />
+      <Menu className="h-6 w-6" />
     </Button>
   );
 
@@ -302,7 +290,8 @@ export function HomeMobileBrowserChrome({
         allVisibleSelected={allVisibleSelected}
         onToggleSelectAll={onToggleSelectAll}
         onCancelSelection={onCancelSelection}
-        leftControl={sidebarButton()}
+        leftControl={leftControl}
+        serverName={serverName}
         rootLabel="Home"
         rootIcon={<House className="text-primary" />}
         breadcrumbSegments={getOwnerBreadcrumbSegments(currentPath)}

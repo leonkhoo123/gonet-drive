@@ -324,6 +324,7 @@ export default function HomeFileList({
       {isLoading && !error && (
         <div className="absolute inset-0 z-10 pointer-events-none p-0 md:p-3">
           <div className="bg-background/50 rounded-lg">
+            <div className="md:hidden" style={{ height: mobileChromeHeight || 144 }} aria-hidden="true" />
             <FileListSkeleton viewMode={viewMode} />
           </div>
         </div>

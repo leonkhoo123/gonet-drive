@@ -279,7 +279,7 @@ export function MobileFileListItem({
           "relative w-full min-w-0 max-w-full cursor-pointer touch-manipulation select-none text-left transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
           isGrid
             ? "flex flex-col overflow-hidden rounded-lg p-3"
-            : cn("flex min-h-[76px] items-center py-2 pr-2", isSelectionMode ? "pl-[54px]" : "pl-3"),
+            : cn("flex min-h-[76px] items-center py-2 pr-4", isSelectionMode ? "pl-12" : "pl-3"),
           isSelected
             ? "border border-primary/30 bg-primary/10 text-foreground"
             : "border border-transparent bg-transparent text-foreground @media(hover:hover):hover:bg-muted/30",

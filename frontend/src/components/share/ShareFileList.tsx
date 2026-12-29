@@ -311,6 +311,7 @@ export default function ShareFileList({
           isLoading && !items && !accessDenied ? 'block' : 'hidden'
         }`}
       >
+        <div className="md:hidden" style={{ height: mobileChromeHeight || 144 }} aria-hidden="true" />
         <FileListSkeleton viewMode={viewMode} />
       </div>
 

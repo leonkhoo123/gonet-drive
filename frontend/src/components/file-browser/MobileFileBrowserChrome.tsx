@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Check, Minus, MoreVertical, Search } from "lucide-react";
+import { Check, MoreVertical, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -31,6 +31,7 @@ interface MobileFileBrowserChromeProps {
   onToggleSelectAll: () => void;
   onCancelSelection: () => void;
   leftControl: ReactNode;
+  serverName?: string;
   rootLabel: string;
   rootIcon: ReactNode;
   rootPath?: string;
@@ -53,6 +54,7 @@ export function MobileFileBrowserChrome({
   onToggleSelectAll,
   onCancelSelection,
   leftControl,
+  serverName,
   rootLabel,
   rootIcon,
   rootPath = "/",
@@ -88,19 +90,28 @@ export function MobileFileBrowserChrome({
       data-scrolled={isScrolled ? "true" : "false"}
       className="pointer-events-none absolute inset-x-0 top-0 z-30 px-2 pt-[calc(env(safe-area-inset-top)+0.375rem)] md:hidden"
     >
+      <div
+        aria-hidden="true"
+        className={cn(
+          "mobile-top-fade pointer-events-none absolute inset-x-0 top-0 -z-10 h-[calc(100%+1.5rem)] transition-opacity duration-200",
+          isScrolled ? "opacity-100" : "opacity-0",
+        )}
+      />
       <div className="pointer-events-auto min-w-0">
         <div className="flex min-w-0 items-center justify-between gap-2">
           {isSelectionMode ? (
             <>
-              <div className="flex min-w-0 items-center gap-2">
+              <div
+                className={cn(
+                  "mobile-chrome-surface flex min-w-0 items-center gap-1 rounded-full border pl-1",
+                  isScrolled ? "border-border/60" : "border-border/40",
+                )}
+              >
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className={cn(
-                    "h-11 w-11 shrink-0 rounded-full border border-border/60 bg-card",
-                    isScrolled ? "shadow-md" : "shadow-none",
-                  )}
+                  className="h-10 w-10 shrink-0 rounded-full text-foreground"
                   onClick={onToggleSelectAll}
                   disabled={visibleCount === 0}
                   aria-pressed={allVisibleSelected}
@@ -108,28 +119,28 @@ export function MobileFileBrowserChrome({
                   title={allVisibleSelected ? "Deselect all" : "Select all"}
                 >
                   <span className={cn(
-                    "flex h-5 w-5 items-center justify-center rounded-full border-2",
-                    allVisibleSelected || selectedCount > 0
+                    "flex h-6 w-6 items-center justify-center rounded-full border-[1.5px]",
+                    allVisibleSelected
                       ? "border-primary bg-primary text-primary-foreground"
-                      : "border-muted-foreground/60 bg-background",
+                      : "border-muted-foreground/50 bg-background",
                   )}>
-                    {allVisibleSelected ? <Check className="h-3.5 w-3.5" /> : selectedCount > 0 ? <Minus className="h-3.5 w-3.5" /> : null}
+                    {allVisibleSelected ? <Check className="h-4 w-4" /> : null}
                   </span>
                 </Button>
                 <span
                   data-selection-count
-                  className="truncate text-base font-semibold text-foreground"
+                  className="min-w-0 truncate pr-2 text-base font-semibold text-foreground"
                   aria-live="polite"
                 >
-                  {selectedCount} selected
+                  {isScrolled ? String(selectedCount) : `${String(selectedCount)} selected`}
                 </span>
               </div>
               <Button
                 type="button"
                 variant="ghost"
                 className={cn(
-                  "h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-foreground",
-                  isScrolled && "border border-border/60 bg-card/95 shadow-md",
+                  "h-12 shrink-0 rounded-full px-4 text-[15px] font-semibold text-foreground",
+                  isScrolled && "mobile-chrome-surface border border-border/60",
                 )}
                 onClick={onCancelSelection}
               >
@@ -138,23 +149,34 @@ export function MobileFileBrowserChrome({
             </>
           ) : (
             <>
-              <div
-                data-mobile-left-control
-                className={cn(
-                  "shrink-0 rounded-full transition-[background-color,box-shadow,border-color] duration-200",
-                  isScrolled
-                    ? "border border-border/60 bg-card/95 shadow-md backdrop-blur-md"
-                    : "border border-transparent bg-transparent shadow-none",
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <div
+                  data-mobile-left-control
+                  className={cn(
+                    "shrink-0 rounded-full transition-[background-color,box-shadow,border-color] duration-200",
+                    isScrolled
+                      ? "mobile-chrome-surface border border-border/60"
+                      : "border border-transparent bg-transparent shadow-none",
+                  )}
+                >
+                  {leftControl}
+                </div>
+                {!isScrolled && serverName && (
+                  <span
+                    data-mobile-server-name
+                    className="min-w-0 truncate text-sm font-semibold text-foreground"
+                    title={serverName}
+                  >
+                    {serverName}
+                  </span>
                 )}
-              >
-                {leftControl}
               </div>
               <div
                 data-mobile-right-controls
                 className={cn(
                   "flex shrink-0 items-center rounded-full transition-[background-color,box-shadow,border-color] duration-200",
                   isScrolled
-                    ? "border border-border/60 bg-card/95 shadow-md backdrop-blur-md"
+                    ? "mobile-chrome-surface border border-border/60"
                     : "border border-transparent bg-transparent shadow-none",
                 )}
               >
@@ -162,12 +184,12 @@ export function MobileFileBrowserChrome({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-11 w-11 rounded-full text-foreground"
+                  className="h-12 w-12 rounded-full text-foreground"
                   onClick={onSearchOpen}
                   aria-label="Search this folder"
                   title="Search this folder"
                 >
-                  <Search className="h-5 w-5" />
+                  <Search className="h-6 w-6" />
                 </Button>
                 <span className={cn("h-5 w-px", isScrolled ? "bg-border/70" : "bg-border/40")} aria-hidden="true" />
                 <DropdownMenu>
@@ -176,11 +198,11 @@ export function MobileFileBrowserChrome({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-11 w-11 rounded-full text-foreground"
+                      className="h-12 w-12 rounded-full text-foreground"
                       aria-label="More options"
                       title="More options"
                     >
-                      <MoreVertical className="h-5 w-5" />
+                      <MoreVertical className="h-6 w-6" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-64">
@@ -202,14 +224,11 @@ export function MobileFileBrowserChrome({
         />
 
         {isSearchOpen && !isSelectionMode ? (
-          <div className={cn(
-            "mt-1 rounded-xl border border-border/60 bg-card/95 px-2 py-1.5 backdrop-blur-md",
-            isScrolled && "shadow-md",
-          )}>
+          <div className="mobile-chrome-surface mt-1 rounded-xl border border-border/60 px-2 py-1.5">
             <FileSearchBar {...searchProps} />
           </div>
-        ) : !isSelectionMode && !isScrolled ? (
-          <MobileSortControl {...sortProps} />
+        ) : !isScrolled ? (
+          <MobileSortControl {...sortProps} disabled={isSelectionMode} />
         ) : null}
       </div>
     </header>

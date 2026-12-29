@@ -214,9 +214,11 @@ describe("HomePage mobile behavior", () => {
     expect(screen.getByRole("button", { name: "Paste" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "More options" }));
-    expect(screen.getByRole("menuitem", { name: "Create Folder" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("menuitem", { name: "Upload File" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("menuitem", { name: "Upload Folder" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("menuitem", { name: "Create Folder" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Upload File" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Upload Folder" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Grid view" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Sort by/ })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Paste (1)" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("menuitem", { name: "Download All" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("menuitem", { name: "Share this folder" })).not.toBeInTheDocument();
@@ -237,6 +239,25 @@ describe("HomePage mobile behavior", () => {
     });
     expect(downloadFiles).not.toHaveBeenCalled();
   }, 10000);
+
+  it("uses Back instead of the sidebar control on nested mobile folders", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 375 });
+    vi.mocked(fetchDirList).mockImplementation((path) => Promise.resolve(
+      path === "/Reports"
+        ? makeListing([makeFile("Visible.txt")], { path: "/Reports" })
+        : makeListing([makeFile("Reports", "dir")], { path: "/" }),
+    ));
+
+    renderPage(<HomePage />, ["/home/Reports"]);
+    expect(await screen.findByText("Visible.txt")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open sidebar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to parent folder" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Back to parent folder" }));
+    expect(await screen.findByText("Reports")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open sidebar" })).toBeVisible();
+  });
 });
 
 describe("HomePage desktop behavior and breakpoint transitions", () => {
@@ -249,6 +270,7 @@ describe("HomePage desktop behavior and breakpoint transitions", () => {
     expect(await screen.findByText("Visible.txt")).toBeVisible();
     expect(screen.getByRole("status", { name: "Operation queue" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Open sidebar" })).toBeVisible();
+    expect(screen.getByText("Test Drive")).toBeVisible();
 
     const scroller = document.querySelector<HTMLElement>("[data-file-list-scroller]");
     expect(scroller).not.toBeNull();
@@ -257,6 +279,7 @@ describe("HomePage desktop behavior and breakpoint transitions", () => {
       fireEvent.scroll(scroller);
     }
     await waitFor(() => { expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "true"); });
+    expect(screen.queryByText("Test Drive")).not.toBeInTheDocument();
 
     await enterMobileSelection(user);
     expect(screen.queryByRole("status", { name: "Operation queue" })).not.toBeInTheDocument();

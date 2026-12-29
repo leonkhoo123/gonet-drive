@@ -87,7 +87,7 @@ describe("MobileFileListItem", () => {
     expect(modified.parentElement).toHaveClass("justify-between", "min-w-0");
     expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
     expect(getFileRow()).toHaveClass("pl-3");
-    expect(getFileRow()).not.toHaveClass("pl-[54px]", "rounded-xl");
+    expect(getFileRow()).not.toHaveClass("pl-12", "rounded-xl");
     expect(modified.parentElement?.parentElement).toHaveClass("border-b", "border-border/50");
   });
 
@@ -103,7 +103,7 @@ describe("MobileFileListItem", () => {
     expect(screen.queryByRole("button", { name: /more|menu|options/i })).not.toBeInTheDocument();
     if (options.isSelectionMode) {
       expect(screen.getByRole("button", { name: `Select ${file.name}` })).toBeVisible();
-      if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-[54px]");
+      if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-12", "pr-4");
     } else {
       expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
       if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-3");
@@ -165,6 +165,7 @@ describe("MobileFileListItem", () => {
     const selection = screen.getByRole("button", { name: `Deselect ${file.name}` });
     expect(selection).toHaveAttribute("aria-pressed", "true");
     expect(selection.querySelector("svg")).toBeInTheDocument();
+    expect(selection.firstElementChild).toHaveClass("border-primary", "bg-primary");
     expect(document.getElementById("file-item-2")).toHaveClass("border-primary/30", "bg-primary/10");
     expect(screen.getByText(file.name)).toHaveClass("text-foreground");
   });
@@ -193,6 +194,9 @@ describe("MobileFileListItem", () => {
     expect(outsideEvents.click).not.toHaveBeenCalled();
     expect(selection).toHaveAttribute("aria-pressed", "false");
     expect(selection).toHaveClass("size-12");
+    const circle = selection.firstElementChild;
+    expect(circle).toHaveClass("border-[1.5px]", "border-muted-foreground/50", "bg-background");
+    expect(circle).not.toHaveClass("border-primary", "border-2");
   });
 
   it("suppresses native context menus on mobile rows without affecting activation", () => {

@@ -7,16 +7,11 @@ import {
   Download,
   File,
   FolderOpen,
-  FolderPlus,
-  FolderUp,
   Info,
-  LayoutGrid,
-  List,
   Moon,
   RefreshCcw,
   Sun,
   Trash2,
-  Upload,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,13 +21,12 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/components/theme-provider";
-import { usePreferences } from "@/context/PreferencesContext";
 import { encodeGuestPathToUrl, updateGuestRecycleBinSearch } from "@/utils/utils";
 import {
   MobileFileBrowserChrome,
   type MobileFileSearchProps,
 } from "@/components/file-browser/MobileFileBrowserChrome";
-import { MobileSortMenuItems, type MobileSortProps } from "@/components/file-browser/MobileSortControl";
+import type { MobileSortProps } from "@/components/file-browser/MobileSortControl";
 import { getGuestBreadcrumbSegments, getGuestParentPath } from "@/components/file-browser/paths";
 
 interface ShareMobileBrowserChromeProps {
@@ -60,9 +54,6 @@ interface ShareMobileBrowserChromeProps {
   onCancelSelection: () => void;
   onToggleSelectAll: () => void;
   onRefresh: () => void;
-  onCreateFolder: () => void;
-  onChooseUploadFiles: () => void;
-  onChooseUploadFolder: () => void;
   onPaste: () => void;
   onDownload: () => void;
   onProperties: (fileName?: string, isCurrentDir?: boolean) => void;
@@ -98,9 +89,6 @@ export function ShareMobileBrowserChrome({
   onCancelSelection,
   onToggleSelectAll,
   onRefresh,
-  onCreateFolder,
-  onChooseUploadFiles,
-  onChooseUploadFolder,
   onPaste,
   onDownload,
   onProperties,
@@ -113,7 +101,6 @@ export function ShareMobileBrowserChrome({
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { theme, setTheme } = useTheme();
-  const { viewMode, setViewMode } = usePreferences();
   const [isSystemDark, setIsSystemDark] = useState(false);
   const isNested = getGuestParentPath(currentPath, isSingleFile) !== null;
   const rootPath = "/";
@@ -168,40 +155,21 @@ export function ShareMobileBrowserChrome({
           <span>Select</span>
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem onClick={() => { setViewMode(viewMode === "list" ? "grid" : "list"); }}>
-        {viewMode === "list" ? <LayoutGrid className="mr-2 h-4 w-4" /> : <List className="mr-2 h-4 w-4" />}
-        <span>{viewMode === "list" ? "Grid view" : "List view"}</span>
-      </DropdownMenuItem>
-      <MobileSortMenuItems {...sortProps} />
       <DropdownMenuItem onClick={onRefresh}>
         <RefreshCcw className={`mr-2 h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} />
         <span>Refresh</span>
       </DropdownMenuItem>
 
-      {canModify && (
+      {canModify && clipboardItemsCount > 0 && (
         <>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={onCreateFolder}>
-            <FolderPlus className="mr-2 h-4 w-4" />
-            <span>Create Folder</span>
+          <DropdownMenuItem
+            onClick={onPaste}
+            disabled={clipboardOperation === "cut" && clipboardSourceDir === currentPath}
+          >
+            <Clipboard className="mr-2 h-4 w-4" />
+            <span>Paste ({clipboardItemsCount})</span>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={onChooseUploadFiles}>
-            <Upload className="mr-2 h-4 w-4" />
-            <span>Upload File</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={onChooseUploadFolder}>
-            <FolderUp className="mr-2 h-4 w-4" />
-            <span>Upload Folder</span>
-          </DropdownMenuItem>
-          {clipboardItemsCount > 0 && (
-            <DropdownMenuItem
-              onClick={onPaste}
-              disabled={clipboardOperation === "cut" && clipboardSourceDir === currentPath}
-            >
-              <Clipboard className="mr-2 h-4 w-4" />
-              <span>Paste ({clipboardItemsCount})</span>
-            </DropdownMenuItem>
-          )}
         </>
       )}
 
@@ -232,20 +200,20 @@ export function ShareMobileBrowserChrome({
       type="button"
       variant="ghost"
       size="icon"
-      className="h-11 w-11 rounded-full text-foreground"
+      className="h-12 w-12 rounded-full text-foreground"
       onClick={onBack}
       aria-label="Back to parent share folder"
       title="Back to parent folder"
     >
-      <ArrowLeft className="h-5 w-5" />
+      <ArrowLeft className="h-6 w-6" />
     </Button>
   ) : (
     <div
       aria-hidden="true"
-      className="flex h-11 w-11 items-center justify-center rounded-full text-primary"
+      className="flex h-12 w-12 items-center justify-center rounded-full text-primary"
       title={rootLabel}
     >
-      {isSingleFile ? <File className="h-5 w-5" /> : isRecycleBin ? <Trash2 className="h-5 w-5" /> : <FolderOpen className="h-5 w-5" />}
+      {isSingleFile ? <File className="h-6 w-6" /> : isRecycleBin ? <Trash2 className="h-6 w-6" /> : <FolderOpen className="h-6 w-6" />}
     </div>
   );
 
@@ -259,6 +227,7 @@ export function ShareMobileBrowserChrome({
       onToggleSelectAll={onToggleSelectAll}
       onCancelSelection={onCancelSelection}
       leftControl={leftControl}
+      serverName={serviceName}
       rootLabel={rootLabel}
       rootIcon={isSingleFile ? <File className="text-primary" /> : isRecycleBin ? <Trash2 className="text-primary" /> : <FolderOpen className="text-primary" />}
       rootPath={rootPath}

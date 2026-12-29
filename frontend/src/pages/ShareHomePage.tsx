@@ -387,9 +387,6 @@ export default function ShareHomePage() {
             onCancelSelection={handleClearSelection}
             onToggleSelectAll={handleToggleSelectAll}
             onRefresh={() => { void handleRefresh(); }}
-            onCreateFolder={handleCreateFolder}
-            onChooseUploadFiles={chooseUploadFiles}
-            onChooseUploadFolder={chooseUploadFolder}
             onPaste={() => { void handlePaste(); }}
             onDownload={() => { handleDownload(); }}
             onProperties={(name, isCurrentDir) => { void handleProperties(name, isCurrentDir); }}

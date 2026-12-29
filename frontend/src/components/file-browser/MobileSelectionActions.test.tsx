@@ -42,7 +42,7 @@ describe("MobileSelectionActions", () => {
     expect(handlers.onCopy).toHaveBeenCalledOnce();
 
     await user.click(screen.getByRole("button", { name: "More selected item actions" }));
-    expect(screen.getByRole("menuitem", { name: "Rename" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("menuitem", { name: "Rename" })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Info" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Share" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Pin" })).not.toBeInTheDocument();
