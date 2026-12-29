@@ -142,7 +142,7 @@ export default function HomeToolbar({
       <div className="h-4 w-[1px] bg-border mx-1" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="h-8 px-2" title="New">
+          <Button variant="ghost" size="sm" className="btn-raised h-8 px-2.5 rounded-lg text-foreground" title="New">
             <Plus className="h-4 w-4 md:mr-1" />
             <span className="hidden md:inline">New</span>
           </Button>

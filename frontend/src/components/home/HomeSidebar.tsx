@@ -49,13 +49,27 @@ function StorageIndicator({
     </div>
   );
 
+  const shell = (children: React.ReactNode) => (
+    <div className="px-3 pt-3 pb-1 shrink-0">
+      <div className="surface-raised rounded-xl px-3.5 py-3">
+        {children}
+      </div>
+    </div>
+  );
+
+  const header = (dimmed = false) => (
+    <div className={`flex items-center gap-2 text-sm font-medium text-muted-foreground mb-2 ${dimmed ? "opacity-50" : ""}`}>
+      <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <Cloud className="h-3.5 w-3.5" />
+      </span>
+      <span>Storage</span>
+    </div>
+  );
+
   if (!displayUsage) {
-    return (
-      <div className="px-4 py-4 border-b">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2 opacity-50">
-          <Cloud className="h-4 w-4" />
-          <span>Storage</span>
-        </div>
+    return shell(
+      <>
+        {header(true)}
         <Progress value={0} className="h-2 mb-2 bg-muted/50" />
         <div className="flex justify-between items-end">
           <div className="flex flex-col gap-1 text-xs text-muted-foreground opacity-50">
@@ -64,26 +78,23 @@ function StorageIndicator({
           </div>
           {indicators}
         </div>
-      </div>
+      </>
     );
   }
 
   const usedFormatted = formatBytes(displayUsage.used);
-  
+
   if (displayUsage.limit <= 0) {
-    return (
-      <div className="px-4 py-4 border-b">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-          <Cloud className="h-4 w-4" />
-          <span>Storage</span>
-        </div>
+    return shell(
+      <>
+        {header()}
         <div className="flex justify-between items-end">
           <div className="text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{usedFormatted}</span> used
           </div>
           {indicators}
         </div>
-      </div>
+      </>
     );
   }
 
@@ -91,13 +102,14 @@ function StorageIndicator({
   const leftFormatted = formatBytes(displayUsage.left || Math.max(0, displayUsage.limit - displayUsage.used));
   const percentage = Math.min(100, Math.max(0, (displayUsage.used / displayUsage.limit) * 100));
 
-  return (
-    <div className="px-4 py-4 border-b">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-        <Cloud className="h-4 w-4" />
-        <span>Storage</span>
-      </div>
-      <Progress value={percentage} className="h-2 mb-2 bg-muted/50" indicatorClassName={percentage > 90 ? "bg-gradient-to-r from-red-500 to-red-400" : "bg-gradient-to-r from-primary to-primary/80"} />
+  return shell(
+    <>
+      {header()}
+      <Progress
+        value={percentage}
+        className="h-2 mb-2 bg-muted/70 shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)]"
+        indicatorClassName={percentage > 90 ? "bg-gradient-to-r from-red-500 to-red-400" : "bg-gradient-to-r from-primary to-primary/80"}
+      />
       <div className="flex justify-between items-end">
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
           <div><span className="font-medium text-foreground">{usedFormatted}</span> of <span className="font-medium text-foreground">{limitFormatted}</span> used</div>
@@ -105,7 +117,7 @@ function StorageIndicator({
         </div>
         {indicators}
       </div>
-    </div>
+    </>
   );
 }
 
