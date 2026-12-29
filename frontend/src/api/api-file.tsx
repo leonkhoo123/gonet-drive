@@ -15,6 +15,7 @@ export interface ItemsResponse {
   folder_count?: number;
   count?: number;
   is_single_file?: boolean;
+  is_recycle_bin?: boolean;
   storage?: StorageUsageResponse;
 }
 
@@ -28,6 +29,8 @@ export interface FileInterface {
   path: string;
   isShared?: boolean;
   integrity_status?: string;
+  /** Immediate visible child count for directories; null when unavailable. */
+  item_count?: number | null;
 }
 
 /**

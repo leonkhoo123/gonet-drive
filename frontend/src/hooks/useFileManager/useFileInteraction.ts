@@ -6,6 +6,7 @@ interface UseFileInteractionProps {
   onFileDoubleClick: (fileInfo: FileInterface) => void;
   onFileContextMenu: (fileInfo: FileInterface, index: number) => void;
   selectedItems: Set<string>;
+  isSelectionMode?: boolean;
   isTouchDevice: boolean;
   onLongPressPreview?: (file: FileInterface, index: number) => void;
 }
@@ -15,6 +16,7 @@ export function useFileInteraction({
   onFileDoubleClick,
   onFileContextMenu,
   selectedItems,
+  isSelectionMode = false,
   isTouchDevice,
   onLongPressPreview,
 }: UseFileInteractionProps) {
@@ -30,8 +32,9 @@ export function useFileInteraction({
       if ('vibrate' in navigator) {
         navigator.vibrate([15]);
       }
-      // In selection mode: show long-press preview instead of resetting selection
-      if (selectedItems.size > 0 && onLongPressPreview) {
+      // In selection mode: show long-press preview instead of resetting selection.
+      // This also applies to More > Select mode before the first item is selected.
+      if ((isSelectionMode || selectedItems.size > 0) && onLongPressPreview) {
         onLongPressPreview(file, index);
         // Prevent the tap from triggering a normal click when preview closes
         const el = document.getElementById(`file-item-${String(index)}`);
@@ -66,7 +69,7 @@ export function useFileInteraction({
         }));
       }
     }, 500);
-  }, [onFileContextMenu, selectedItems.size, onLongPressPreview]);
+  }, [onFileContextMenu, selectedItems.size, isSelectionMode, onLongPressPreview]);
 
   const handleTouchEnd = useCallback(() => {
     if (touchTimer.current) {
@@ -91,7 +94,7 @@ export function useFileInteraction({
       return;
     }
 
-    if (isTouchDevice && selectedItems.size === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+    if (isTouchDevice && !isSelectionMode && selectedItems.size === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       // Delay for animation before actually doing the action
       setTransitioningFolder(file.name);
       
@@ -118,7 +121,7 @@ export function useFileInteraction({
     }
     
     onFileClick(file, index, e);
-  }, [isTouchDevice, onFileClick, selectedItems.size]);
+  }, [isTouchDevice, onFileClick, selectedItems.size, isSelectionMode]);
 
   const handleItemDoubleClick = useCallback((file: FileInterface) => {
     if (!isTouchDevice) {

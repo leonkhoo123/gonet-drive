@@ -5,7 +5,11 @@ import { uploadFile, checkUploadDuplicates, type UploadProgressEvent, type Dupli
 import { useOperationProgress } from "@/context/OperationProgressContext";
 import { formatBytes } from "@/utils/utils";
 
-export function useFileUpload(handleThrottledRefresh: (targetDir?: string) => void, uploadChunkSize?: number) {
+export function useFileUpload(
+  handleThrottledRefresh: (targetDir?: string) => void,
+  uploadChunkSize?: number,
+  canUpload?: (files: File[], targetPath: string) => boolean,
+) {
   const { addOrUpdateOperation } = useOperationProgress();
   const [isUploadDuplicateCheckDialogOpen, setIsUploadDuplicateCheckDialogOpen] = useState(false);
   const [isUploadDuplicateChecking, setIsUploadDuplicateChecking] = useState(false);
@@ -17,7 +21,12 @@ export function useFileUpload(handleThrottledRefresh: (targetDir?: string) => vo
     const target = directTargetPath ?? pendingUploads?.targetPath;
 
     if (!filesToUpload || !target) return;
-    
+    if (canUpload && !canUpload(filesToUpload, target)) {
+      setIsUploadDuplicateCheckDialogOpen(false);
+      setPendingUploads(null);
+      return;
+    }
+
     setIsUploadDuplicateCheckDialogOpen(false);
     setPendingUploads(null);
 
@@ -134,10 +143,11 @@ export function useFileUpload(handleThrottledRefresh: (targetDir?: string) => vo
         }
       }
     }
-  }, [pendingUploads, addOrUpdateOperation, handleThrottledRefresh, uploadChunkSize]);
+  }, [pendingUploads, addOrUpdateOperation, handleThrottledRefresh, uploadChunkSize, canUpload]);
 
   const handleUploadFiles = useCallback(async (files: File[], targetPath: string) => {
     if (files.length === 0) return;
+    if (canUpload && !canUpload(files, targetPath)) return;
 
     try {
       setIsUploadDuplicateCheckDialogOpen(true);
@@ -167,7 +177,12 @@ export function useFileUpload(handleThrottledRefresh: (targetDir?: string) => vo
         setUploadDuplicateItems(res.duplicates);
       } else {
         setIsUploadDuplicateCheckDialogOpen(false);
-        void executeUpload(files, targetPath);
+        if (!canUpload || canUpload(files, targetPath)) {
+          void executeUpload(files, targetPath);
+        } else {
+          setPendingUploads(null);
+          setIsUploadDuplicateChecking(false);
+        }
         setTimeout(() => { setIsUploadDuplicateChecking(false); }, 300);
       }
     } catch (error) {
@@ -177,7 +192,7 @@ export function useFileUpload(handleThrottledRefresh: (targetDir?: string) => vo
       setIsUploadDuplicateCheckDialogOpen(false);
       setPendingUploads(null);
     }
-  }, [executeUpload]);
+  }, [executeUpload, canUpload]);
 
   return { handleUploadFiles, executeUpload, isUploadDuplicateCheckDialogOpen, setIsUploadDuplicateCheckDialogOpen, isUploadDuplicateChecking, uploadDuplicateItems, setPendingUploads };
 }

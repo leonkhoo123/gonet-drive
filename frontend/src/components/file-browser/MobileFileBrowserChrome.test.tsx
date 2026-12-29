@@ -1,0 +1,145 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import {
+  MobileFileBrowserChrome,
+  type MobileFileSearchProps,
+} from "./MobileFileBrowserChrome";
+import type { MobileSortProps } from "./MobileSortControl";
+
+function renderChrome(overrides: Partial<React.ComponentProps<typeof MobileFileBrowserChrome>> = {}) {
+  const searchProps: MobileFileSearchProps = {
+    query: "",
+    caseSensitive: false,
+    onQueryChange: vi.fn(),
+    onToggleCaseSensitive: vi.fn(),
+    onClose: vi.fn(),
+  };
+  const sortProps: MobileSortProps = {
+    sortField: "name",
+    sortOrder: "asc",
+    setSortField: vi.fn(),
+    setSortOrder: vi.fn(),
+  };
+  const callbacks = {
+    onToggleSelectAll: vi.fn(),
+    onCancelSelection: vi.fn(),
+    onSearchOpen: vi.fn(),
+    onNavigate: vi.fn(),
+    onChromeHeightChange: vi.fn(),
+    onOpenSidebar: vi.fn(),
+  };
+
+  const props: React.ComponentProps<typeof MobileFileBrowserChrome> = {
+    isScrolled: false,
+    isSelectionMode: false,
+    selectedCount: 0,
+    visibleCount: 2,
+    allVisibleSelected: false,
+    leftControl: <Button onClick={callbacks.onOpenSidebar}>Open sidebar</Button>,
+    rootLabel: "Home",
+    rootIcon: <span aria-hidden="true">H</span>,
+    breadcrumbSegments: [{ label: "Documents", path: "/Documents", isCurrent: true }],
+    isSearchOpen: false,
+    searchProps,
+    sortProps,
+    menuContent: <DropdownMenuItem>Select</DropdownMenuItem>,
+    ...callbacks,
+    ...overrides,
+  };
+
+  const view = render(<MobileFileBrowserChrome {...props} />);
+  return { ...view, callbacks, props };
+}
+
+describe("MobileFileBrowserChrome", () => {
+  it("shows owner sidebar, search, full breadcrumb and compact sort chrome", async () => {
+    const user = userEvent.setup();
+    const { callbacks, props } = renderChrome();
+
+    expect(screen.getByRole("button", { name: "Open sidebar" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("button", { name: "Documents" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toHaveClass("h-9", "rounded-md");
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).not.toHaveClass("rounded-full", "border");
+    expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "false");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-left-control]")).toHaveClass("bg-transparent", "shadow-none");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-right-controls]")).toHaveClass("bg-transparent", "shadow-none");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("rounded-full", "shadow-none");
+
+    await user.click(screen.getByRole("button", { name: "Open sidebar" }));
+    await user.click(screen.getByRole("button", { name: "Search this folder" }));
+    expect(callbacks.onOpenSidebar).toHaveBeenCalledOnce();
+    expect(callbacks.onSearchOpen).toHaveBeenCalledOnce();
+
+    props.onNavigate("/Documents");
+    expect(callbacks.onNavigate).toHaveBeenCalledWith("/Documents");
+  });
+
+  it("hides the sort row when scrolled but retains floating search and More controls", () => {
+    const { rerender, props } = renderChrome();
+
+    rerender(<MobileFileBrowserChrome {...props} isScrolled />);
+    expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "true");
+    expect(screen.queryByRole("button", { name: /Sort files by/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search this folder" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "More options" })).toBeVisible();
+    expect(screen.getByRole("banner").querySelector("[data-mobile-left-control]")).toHaveClass("bg-card/95", "shadow-md");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-right-controls]")).toHaveClass("rounded-full", "bg-card/95", "shadow-md");
+    expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("shadow-md");
+  });
+
+  it("renders zero-item Select mode with Cancel and visible-item select-all", async () => {
+    const user = userEvent.setup();
+    const { callbacks } = renderChrome({ isSelectionMode: true });
+
+    expect(screen.getByText("0 selected")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Open sidebar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Search this folder" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More options" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Back to parent share folder" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Select all visible items" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(callbacks.onToggleSelectAll).toHaveBeenCalledOnce();
+    expect(callbacks.onCancelSelection).toHaveBeenCalledOnce();
+  });
+
+  it("reflects all-visible-selected without adding search or folder menus to selection", () => {
+    renderChrome({
+      isSelectionMode: true,
+      selectedCount: 1,
+      allVisibleSelected: true,
+      isSearchOpen: true,
+    });
+
+    expect(screen.getByRole("button", { name: "Deselect all visible items" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("1 selected")).toBeVisible();
+    expect(screen.queryByPlaceholderText("Search this folder...")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "More options" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the existing search input usable in the normal header", () => {
+    renderChrome({ isSearchOpen: true });
+    expect(screen.getByPlaceholderText("Search this folder...")).toBeVisible();
+  });
+
+  it("lets blank header taps reach the existing outside-selection reset", () => {
+    const outsideTap = vi.fn();
+    const { props, rerender } = renderChrome({ isSelectionMode: true });
+
+    rerender(<div onClick={outsideTap}><MobileFileBrowserChrome {...props} /></div>);
+    fireEvent.click(screen.getByText("0 selected"));
+    expect(outsideTap).toHaveBeenCalledOnce();
+  });
+
+  it("retains the guest Back control in the normal header only", () => {
+    renderChrome({ leftControl: <Button>Back to parent share folder</Button> });
+
+    expect(screen.getByRole("button", { name: "Back to parent share folder" })).toBeVisible();
+  });
+});

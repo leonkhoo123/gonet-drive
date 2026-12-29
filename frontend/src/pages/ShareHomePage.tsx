@@ -1,58 +1,65 @@
-import { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { Plus, FolderPlus, Upload, FolderUp, Loader2 } from "lucide-react";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import DefaultLayout from "@/layouts/DefaultLayout";
 import VersionTag from "@/components/custom/versionTag";
-import VideoPlayerModalGeneric from "@/components/custom/videoPlayerModalGeneric";
-import PhotoViewerModal from "@/components/custom/photoViewerModal";
-import TextViewerModal from "@/components/custom/textViewerModal";
-import PdfViewerModal from "@/components/custom/pdfViewerModal";
+import { ShareMediaViewers } from "@/components/share/ShareMediaViewers";
 import { useFileManager } from "@/hooks/useFileManager";
 import ShareBreadcrumb from "@/components/share/ShareBreadcrumb";
 import ShareToolbar from "@/components/share/ShareToolbar";
-import ShareMobileSelectionToolbar from "@/components/share/ShareMobileSelectionToolbar";
 import ShareFileList from "@/components/share/ShareFileList";
+import { ShareMobileBrowserChrome } from "@/components/share/ShareMobileBrowserChrome";
+import {
+  getShareDesktopAuthority,
+  getShareEffectiveAuthority,
+} from "@/components/share/shareAccess";
+import { MobileSelectionActions } from "@/components/file-browser/MobileSelectionActions";
+import { useMobileScrollState } from "@/components/file-browser/useMobileScrollState";
+import { hasProtectedRecycleBinContent, isVirtualRecycleBinPath } from "@/components/file-browser/paths";
 import SharePropertiesModal from "@/components/share/SharePropertiesModal";
 import ShareDownloadDirDialog from "@/components/share/ShareDownloadDirDialog";
 import ShareDeleteDialog from "@/components/share/ShareDeleteDialog";
 import ShareCreateFolderDialog from "@/components/share/ShareCreateFolderDialog";
 import ShareDuplicateCheckDialog from "@/components/share/ShareDuplicateCheckDialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { ShareUploadFab } from "@/components/share/ShareUploadFab";
 
 import { setShareMode } from "@/api/api-file";
-import { MusicPreviewModal } from "@/components/custom/musicPreviewModal";
 import { useAppHealth } from "@/hooks/useAppHealth";
+import { useMobileViewport } from "@/hooks/useMobileViewport";
 import { OperationQueueProgress } from "@/components/custom/operationQueueProgress";
 import { MobileClipboardToast } from "@/components/home/MobileClipboardToast";
 import HomeRenameDialog from "@/components/home/HomeRenameDialog";
 import { useTheme } from "@/components/theme-provider";
+import { decodeGuestUrlToPath, encodeGuestPathToUrl, getRelativeUrlPath, isGuestRecycleBinRoute, updateGuestRecycleBinSearch } from "@/utils/utils";
+import type { FileActionAccessPolicy } from "@/hooks/useFileManager/fileActionPolicy";
 
-import { ShareModeToggle } from "@/components/share/ShareModeToggle";
-import { Logo } from "@/components/Logo";
+import { SharePageTitleBar } from "@/components/share/SharePageTitleBar";
+import { useShareUploadController } from "@/components/share/useShareUploadController";
+import { useShareKeyboardNavigation } from "@/components/share/useShareKeyboardNavigation";
 
 export default function ShareHomePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const baseRoute = `/share/${id ?? ''}/home`;
+  const shareId = id ?? "";
 
   const [authority, setAuthority] = useState<string | null>(null);
+  const accessPolicyRef = useRef<FileActionAccessPolicy>({});
+  const confirmedDirectoryShareRef = useRef<{ shareId: string; isDirectory: boolean } | null>(null);
+  const getAccessPolicy = useCallback(() => accessPolicyRef.current, []);
 
   const { healthData, isWsConnected, isHealthConnected } = useAppHealth();
-
   const { setTheme } = useTheme();
 
   useEffect(() => {
     // Set global share mode for API calls
     setShareMode(true);
-    
+
     if (!sessionStorage.getItem("share_theme_toggled")) {
       setTheme("system");
     }
-    
+
     // Check if we have authority stored, if not redirect back to verify
     const auth = sessionStorage.getItem("share_authority");
     if (!auth || !id) {
@@ -67,10 +74,12 @@ export default function ShareHomePage() {
   }, [id, navigate, setTheme]);
 
   const {
-    items,
-    isLoading,
-    error,
+    items: listingItems,
+    visibleItems: listedVisibleItems,
+    isLoading: managerIsLoading,
+    error: managerError,
     selectedVideo,
+    setSelectedVideo,
     selectedPhoto,
     setSelectedPhoto,
     selectedMusic,
@@ -79,11 +88,17 @@ export default function ShareHomePage() {
     setSelectedDocument,
     selectedPdf,
     setSelectedPdf,
-    currentPath,
-    shareRoot,
+    currentPath: managerCurrentPath,
+    shareRoot: managerShareRoot,
+    isRecycleBinShare,
+    loadedBaseRoute,
     selectedItems,
+    isSelectionMode,
     handleClearSelection,
+    handleEnterSelectionMode,
     handleSelectAll,
+    handleToggleSelectAll,
+    handleSelectItem,
     handleDelete,
     confirmDelete,
     isDeleteDialogOpen,
@@ -129,7 +144,6 @@ export default function ShareHomePage() {
     setIsRenameDialogOpen,
     confirmRename,
     itemToRename,
-    visibleItems,
     searchQuery,
     searchCaseSensitive,
     isSearchOpen,
@@ -137,69 +151,167 @@ export default function ShareHomePage() {
     handleSearchClose,
     setSearchQuery,
     toggleCaseSensitive,
-  } = useFileManager({ baseRoute: `/share/${id ?? ''}/home`, uploadChunkSize: healthData?.upload_chunk_size });
+  } = useFileManager({ baseRoute, uploadChunkSize: healthData?.upload_chunk_size, getAccessPolicy });
 
-  // A single-file share is read-only: the item is pinned to one path, so the
-  // backend rejects modification and the UI must not offer it. Collapse the
-  // authority so every modify control is hidden for single-file shares.
-  const isSingleFile = items?.is_single_file ?? false;
-  const effectiveAuthority = authority === 'modify' && !isSingleFile ? 'modify' : 'view';
+  const routeMismatch = !!loadedBaseRoute && loadedBaseRoute !== baseRoute;
+  const items = !routeMismatch && loadedBaseRoute === baseRoute ? listingItems : undefined;
+  const visibleItems = !routeMismatch && loadedBaseRoute === baseRoute ? listedVisibleItems : undefined;
+  const isLoading = routeMismatch ? true : managerIsLoading;
+  const error = routeMismatch ? false : managerError;
+  const shareRoot = !routeMismatch ? managerShareRoot : "";
+  const hasExplicitOrdinaryShareRoot = !!shareRoot && !isVirtualRecycleBinPath(shareRoot);
+  const routeHasRecycleBinFlag = isGuestRecycleBinRoute(location.search);
+  const routePath = decodeGuestUrlToPath(
+    getRelativeUrlPath(location.pathname, baseRoute),
+    { stripVirtualBinPrefix: !hasExplicitOrdinaryShareRoot && (routeHasRecycleBinFlag || (!routeMismatch && isRecycleBinShare)) },
+  );
+  const currentPath = listingItems && loadedBaseRoute === baseRoute ? managerCurrentPath : routePath;
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const folderInputRef = useRef<HTMLInputElement>(null);
+  if (items && !error && loadedBaseRoute === baseRoute) {
+    confirmedDirectoryShareRef.current = {
+      shareId,
+      isDirectory: items.is_single_file === false,
+    };
+  }
+  const hasConfirmedDirectoryShare =
+    confirmedDirectoryShareRef.current?.shareId === shareId &&
+    confirmedDirectoryShareRef.current.isDirectory;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (effectiveAuthority !== 'modify') return;
-    if (e.target.files && e.target.files.length > 0) {
-      void handleUploadFiles(Array.from(e.target.files), currentPath);
-    }
-    if (fileInputRef.current) fileInputRef.current.value = "";
-    if (folderInputRef.current) folderInputRef.current.value = "";
+  // Chrome/Back use only a *known* single-file value. Unknown loading and
+  // error states remain ordinary guest navigation; authority still fails closed.
+  const isSingleFile = items?.is_single_file === true;
+  const isRecycleBin = !routeMismatch && isRecycleBinShare;
+  const isRecycleBinSelected = isRecycleBin && selectedItems.has('.cloud_delete');
+  const hasProtectedRouteOrListing = hasProtectedRecycleBinContent(currentPath, items?.items);
+  const isProtectedOrdinaryShareContent =
+    !isRecycleBin &&
+    hasProtectedRouteOrListing &&
+    !(routeHasRecycleBinFlag && !items && !error);
+  const effectiveAuthority = getShareEffectiveAuthority(authority, items, error, isLoading);
+  const desktopAuthority = getShareDesktopAuthority(
+    authority,
+    items,
+    error,
+    hasConfirmedDirectoryShare,
+  );
+  const isMobileViewport = useMobileViewport();
+  const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
+  const useMobileLayout = isMobileViewport || isTouchDevice;
+  const mutationAuthority = useMobileLayout ? effectiveAuthority : desktopAuthority;
+  const visibleItemNames = (visibleItems?.items ?? []).map(item => item.name);
+  const visibleCount = visibleItemNames.length;
+  const allVisibleSelected = visibleCount > 0 && visibleItemNames.every(name => selectedItems.has(name));
+
+  const hasModifySession =
+    authority === "modify" && sessionStorage.getItem("share_authority") === "modify";
+  const canMutateLocation =
+    mutationAuthority === 'modify' &&
+    !isSingleFile &&
+    !isRecycleBin &&
+    !isRecycleBinSelected &&
+    !isProtectedOrdinaryShareContent &&
+    !error;
+  const canDeleteLocation =
+    mutationAuthority === 'modify' &&
+    !isSingleFile &&
+    !isRecycleBinSelected &&
+    !isProtectedOrdinaryShareContent &&
+    !error;
+  const canDownloadLocation = !isRecycleBin && !isRecycleBinSelected && !isProtectedOrdinaryShareContent;
+
+  const {
+    canUpload,
+    fileInputRef,
+    folderInputRef,
+    handleFileChange,
+    requestShareUpload,
+    rejectUpload,
+    chooseUploadFiles,
+    chooseUploadFolder,
+  } = useShareUploadController({
+    shareId,
+    authority,
+    currentPath,
+    shareRoot,
+    items,
+    error,
+    isLoading,
+    isSingleFile,
+    isRecycleBin,
+    isRecycleBinSelected,
+    mutationAuthority,
+    hasModifySession,
+    handleUploadFiles,
+  });
+
+  accessPolicyRef.current = {
+    canCut: canMutateLocation,
+    canCopy: canMutateLocation,
+    canPaste: canMutateLocation,
+    canRename: canMutateLocation,
+    canCreateFolder: canMutateLocation,
+    canDelete: canDeleteLocation,
+    canDownload: canDownloadLocation,
+    canShare: false,
+    canEmptyRecycleBin: false,
+    canUpload,
   };
 
+  const {
+    scrollElement,
+    setScrollElement,
+    isScrolled,
+    chromeHeight,
+    setChromeHeight,
+  } = useMobileScrollState(`${isMobileViewport ? "mobile" : "desktop"}\u0000${currentPath}\u0000${searchQuery}\u0000${isSearchOpen ? "open" : "closed"}`);
+
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (
-        target.tagName === "INPUT" ||
-        target.tagName === "TEXTAREA" ||
-        target.tagName === "SELECT" ||
-        target.isContentEditable
-      ) {
-        return;
-      }
-
-      if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r")) {
-        e.preventDefault();
-        void handleRefresh();
-        return;
-      }
-
-      if (
-        isCreateFolderDialogOpen ||
-        isDeleteDialogOpen ||
-        isPropertiesDialogOpen ||
-        isDownloadDirDialogOpen ||
-        !!selectedVideo ||
-        !!selectedPhoto
-      ) {
-        return;
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
-        e.preventDefault();
-        handleSelectAll();
-      } else if (e.key === "Backspace") {
-        e.preventDefault();
-        handleBack();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
+    if (!isProtectedOrdinaryShareContent) return;
+    setIsDeleteDialogOpen(false);
+    setIsRenameDialogOpen(false);
+    setIsCreateFolderDialogOpen(false);
+    setIsDownloadDirDialogOpen(false);
+    setIsPropertiesDialogOpen(false);
+    handleClearSelection();
+    setSelectedVideo(null);
+    setSelectedPhoto(null);
+    setSelectedMusic(null);
+    setSelectedDocument(null);
+    setSelectedPdf(null);
   }, [
+    isProtectedOrdinaryShareContent,
+    setIsDeleteDialogOpen,
+    setIsRenameDialogOpen,
+    setIsCreateFolderDialogOpen,
+    setIsDownloadDirDialogOpen,
+    setIsPropertiesDialogOpen,
+    handleClearSelection,
+    setSelectedVideo,
+    setSelectedPhoto,
+    setSelectedMusic,
+    setSelectedDocument,
+    setSelectedPdf,
+  ]);
+
+  // Canonicalize an API-confirmed bin share with an explicit query flag, and
+  // remove an invalid flag from an ordinary share. Literal guest paths are
+  // never reclassified from the route alone.
+  useEffect(() => {
+    if (!items || loadedBaseRoute !== baseRoute) return;
+    if (!isRecycleBin && !routeHasRecycleBinFlag) return;
+
+    // Use the path from this location, not the possibly stale manager state,
+    // so canonicalization can never cancel a directory navigation.
+    const expectedPathname = routePath === "/" && !isRecycleBin
+      ? baseRoute
+      : `${baseRoute}${encodeGuestPathToUrl(routePath, isRecycleBin)}`;
+    const expectedSearch = updateGuestRecycleBinSearch(location.search, isRecycleBin);
+    if (location.pathname !== expectedPathname || location.search !== expectedSearch) {
+      void navigate(`${expectedPathname}${expectedSearch}`, { replace: true });
+    }
+  }, [items, loadedBaseRoute, baseRoute, routePath, routeHasRecycleBinFlag, isRecycleBin, location.pathname, location.search, navigate]);
+
+  useShareKeyboardNavigation({
     handleRefresh,
     handleSelectAll,
     handleBack,
@@ -209,7 +321,7 @@ export default function ShareHomePage() {
     isDownloadDirDialogOpen,
     selectedVideo,
     selectedPhoto,
-  ]);
+  });
 
   if (!authority) {
     return (
@@ -220,6 +332,10 @@ export default function ShareHomePage() {
       </DefaultLayout>
     );
   }
+
+  const operationAuthority = isMobileViewport ? effectiveAuthority : desktopAuthority;
+  const suppressMobileOperationQueue = isMobileViewport &&
+    (clipboardItems.items.length > 0 || isSelectionMode);
 
   return (
     <DefaultLayout>
@@ -237,80 +353,86 @@ export default function ShareHomePage() {
           handleClearSelection();
         }}>
           {/* Top Title Bar */}
-          <div className="h-14 border-b flex items-center justify-between px-4 bg-gradient-to-r from-background via-primary/[0.02] to-background shrink-0 z-10">
-            <div className="flex items-center gap-2">
-              <Logo className="w-7 h-7 object-contain shrink-0" />
-              <h1 className="text-lg font-bold text-foreground tracking-tight">{healthData?.service_name ?? "GoNet Drive"}</h1>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="flex flex-col gap-1 items-end">
-                <div className="flex items-center gap-1.5" title={`API: ${isHealthConnected ? 'OK' : 'Error'}`}>
-                  <span className="text-[10px] text-muted-foreground/80 font-mono tracking-wider leading-none">/health</span>
-                  <div className={`w-1.5 h-1.5 rounded-full ${isHealthConnected ? 'bg-green-500 shadow-[0_0_4px_#22c55e]' : 'bg-red-500 shadow-[0_0_4px_#ef4444]'}`} />
-                </div>
-                {effectiveAuthority === 'modify' && (
-                  <div className="flex items-center gap-1.5" title={`WS: ${isWsConnected ? 'Connected' : 'Disconnected'}`}>
-                    <span className="text-[10px] text-muted-foreground/80 font-mono tracking-wider leading-none">WebSocket</span>
-                    <div className={`w-1.5 h-1.5 rounded-full ${isWsConnected ? 'bg-green-500 shadow-[0_0_4px_#22c55e]' : 'bg-red-500 shadow-[0_0_4px_#ef4444]'}`} />
-                  </div>
-                )}
-              </div>
-              <div className="w-px h-6 bg-border mx-1 block"></div>
-              <ShareModeToggle />
-            </div>
-          </div>
+          {!isMobileViewport && (
+            <SharePageTitleBar
+              serviceName={healthData?.service_name}
+              isHealthConnected={isHealthConnected}
+              isWsConnected={isWsConnected}
+              authority={isProtectedOrdinaryShareContent ? 'view' : desktopAuthority}
+            />
+          )}
 
-          <div className="md:hidden">
-            {selectedItems.size > 0 ? (
-              <ShareMobileSelectionToolbar
-                selectedItemsSize={selectedItems.size}
-                onCancel={handleClearSelection}
-                onSelectAll={handleSelectAll}
-                onCut={() => undefined}
-                onCopy={() => undefined}
-                onDelete={handleDelete}
-                onProperties={() => { void handleProperties(); }}
-                onDownload={handleDownload}
-                authority={effectiveAuthority}
-              />
-            ) : (
-              <ShareBreadcrumb
-                currentPath={currentPath}
-                shareRoot={shareRoot}
-                isFolderEmpty={!items?.items || items.items.length === 0}
-                isSingleFile={items?.is_single_file}
-                onProperties={(name?: string, isCurrentDir?: boolean) => { void handleProperties(name, isCurrentDir); }}
-                onRefresh={() => { void handleRefresh(); }}
-                onDownload={() => { handleDownload(); }}
-                onCreateFolder={handleCreateFolder}
-                authority={effectiveAuthority}
-                isRefreshing={isLoading}
-              />
-            )}
-          </div>
+          {isMobileViewport && <ShareMobileBrowserChrome
+            currentPath={currentPath}
+            shareRoot={shareRoot}
+            serviceName={healthData?.service_name}
+            authority={isProtectedOrdinaryShareContent ? 'view' : effectiveAuthority}
+            isAccessDenied={isProtectedOrdinaryShareContent}
+            isSingleFile={isSingleFile}
+            isRecycleBin={isRecycleBin}
+            isFolderEmpty={!items?.items || items.items.length === 0}
+            isRefreshing={isLoading}
+            isHealthConnected={isHealthConnected}
+            isWsConnected={isWsConnected}
+            isScrolled={isScrolled}
+            isSelectionMode={isSelectionMode}
+            selectedCount={selectedItems.size}
+            visibleCount={visibleCount}
+            allVisibleSelected={allVisibleSelected}
+            clipboardItemsCount={clipboardItems.items.length}
+            clipboardOperation={clipboardItems.operation}
+            clipboardSourceDir={clipboardItems.sourceDir}
+            onBack={handleBack}
+            onEnterSelectionMode={handleEnterSelectionMode}
+            onCancelSelection={handleClearSelection}
+            onToggleSelectAll={handleToggleSelectAll}
+            onRefresh={() => { void handleRefresh(); }}
+            onCreateFolder={handleCreateFolder}
+            onChooseUploadFiles={chooseUploadFiles}
+            onChooseUploadFolder={chooseUploadFolder}
+            onPaste={() => { void handlePaste(); }}
+            onDownload={() => { handleDownload(); }}
+            onProperties={(name, isCurrentDir) => { void handleProperties(name, isCurrentDir); }}
+            sortProps={{ sortField, setSortField, sortOrder, setSortOrder }}
+            isSearchOpen={isSearchOpen}
+            onSearchOpen={handleSearchOpen}
+            searchProps={{
+              query: searchQuery,
+              caseSensitive: searchCaseSensitive,
+              onQueryChange: setSearchQuery,
+              onToggleCaseSensitive: toggleCaseSensitive,
+              onClose: handleSearchClose,
+            }}
+            onChromeHeightChange={setChromeHeight}
+          />}
 
-          <div className="hidden md:block">
+          {!isMobileViewport && <div className="hidden md:block">
             <ShareBreadcrumb
               currentPath={currentPath}
               shareRoot={shareRoot}
-              isSingleFile={items?.is_single_file}
+              isSingleFile={isSingleFile}
+              isRecycleBin={isRecycleBin}
               onProperties={(name?: string, isCurrentDir?: boolean) => { void handleProperties(name, isCurrentDir); }}
               onRefresh={() => { void handleRefresh(); }}
               onCreateFolder={handleCreateFolder}
-              authority={effectiveAuthority}
+              authority={isProtectedOrdinaryShareContent ? 'view' : desktopAuthority}
+              isAccessDenied={isProtectedOrdinaryShareContent}
               isRefreshing={isLoading}
             />
-          </div>
+          </div>}
 
-          <div className="hidden md:block">
+          {!isMobileViewport && <div className="hidden md:block">
             <ShareToolbar
               currentPath={currentPath}
               shareRoot={shareRoot}
               selectedItemsSize={selectedItems.size}
               clipboardItemsCount={clipboardItems.items.length}
               clipboardOperation={clipboardItems.operation}
+              clipboardSourceDir={clipboardItems.sourceDir}
               isFolderEmpty={!items?.items || items.items.length === 0}
-              isSingleFile={items?.is_single_file}
+              isSingleFile={isSingleFile}
+              isRecycleBin={isRecycleBin}
+              isRecycleBinSelected={isRecycleBinSelected}
               onBack={handleBack}
               onSelectAll={handleSelectAll}
               onCut={handleCut}
@@ -321,18 +443,28 @@ export default function ShareHomePage() {
               onDownload={handleDownload}
               onRefresh={() => { void handleRefresh(); }}
               onCreateFolder={handleCreateFolder}
-              onUploadFiles={(files: File[]) => { void handleUploadFiles(files, currentPath); }}
-              authority={effectiveAuthority}
+              onUploadFiles={(files: File[]) => { requestShareUpload(files); }}
+              onChooseUploadFiles={chooseUploadFiles}
+              onChooseUploadFolder={chooseUploadFolder}
+              authority={isProtectedOrdinaryShareContent ? 'view' : desktopAuthority}
+              isAccessDenied={isProtectedOrdinaryShareContent}
               isRefreshing={isLoading}
               onSearchOpen={handleSearchOpen}
             />
-          </div>
+          </div>}
 
           <ShareFileList
             isLoading={isLoading}
             error={error}
+            accessDenied={isProtectedOrdinaryShareContent}
+            isRecycleBin={isRecycleBin}
             items={visibleItems}
             selectedItems={selectedItems}
+            isSelectionMode={isMobileViewport && !isProtectedOrdinaryShareContent ? isSelectionMode : false}
+            onSelectItem={handleSelectItem}
+            scrollElement={scrollElement}
+            setScrollElement={setScrollElement}
+            mobileChromeHeight={isMobileViewport ? chromeHeight : 0}
             onRefresh={() => { void handleRefresh(); }}
             onFileClick={handleFileClick}
             onFileContextMenu={handleFileContextMenu}
@@ -348,32 +480,53 @@ export default function ShareHomePage() {
             clipboardItems={clipboardItems.items}
             clipboardItemsCount={clipboardItems.items.length}
             clipboardOperation={clipboardItems.operation}
+            clipboardSourceDir={clipboardItems.sourceDir}
             currentPath={currentPath}
-            onUploadDrop={(files: File[], path: string) => { void handleUploadFiles(files, path); }}
+            shareRoot={shareRoot}
+            onUploadDrop={(files: File[], path: string) => {
+              if (path !== currentPath) {
+                rejectUpload();
+                return;
+              }
+              requestShareUpload(files);
+            }}
             onBack={handleBack}
             sortField={sortField}
             setSortField={setSortField}
             sortOrder={sortOrder}
             setSortOrder={setSortOrder}
             onSortChange={handleSortChange}
-            authority={effectiveAuthority}
+            authority={isProtectedOrdinaryShareContent ? 'view' : desktopAuthority}
+            mobileAuthority={isProtectedOrdinaryShareContent ? 'view' : effectiveAuthority}
             searchQuery={searchQuery}
             searchCaseSensitive={searchCaseSensitive}
             isSearchOpen={isSearchOpen}
-            onSearchOpen={handleSearchOpen}
             onSearchClose={handleSearchClose}
             onSearchQueryChange={setSearchQuery}
             onToggleSearchCaseSensitive={toggleCaseSensitive}
           />
+
+          {isMobileViewport && isSelectionMode && !isProtectedOrdinaryShareContent && (
+            <MobileSelectionActions
+              mode={effectiveAuthority === 'modify' && !isSingleFile ? "share-modify" : "share-readonly"}
+              selectedCount={selectedItems.size}
+              isRecycleBin={isRecycleBin}
+              isRecycleBinSelected={isRecycleBinSelected}
+              onCut={handleCut}
+              onCopy={handleCopy}
+              onDownload={() => { handleDownload(); }}
+              onDelete={handleDelete}
+              onRename={() => { handleRename(); }}
+              onProperties={() => { void handleProperties(); }}
+            />
+          )}
         </div>
 
-        {effectiveAuthority === 'modify' && (
-          <div className={clipboardItems.items.length > 0 ? "hidden md:block" : ""}>
-            <OperationQueueProgress />
-          </div>
+        {operationAuthority === 'modify' && !suppressMobileOperationQueue && (
+          <OperationQueueProgress />
         )}
 
-        {effectiveAuthority === 'modify' && (
+        {isMobileViewport && effectiveAuthority === 'modify' && !isSingleFile && !isProtectedOrdinaryShareContent && clipboardItems.items.length > 0 && (
           <MobileClipboardToast
             clipboardItemsCount={clipboardItems.items.length}
             operation={clipboardItems.operation}
@@ -381,70 +534,50 @@ export default function ShareHomePage() {
             currentPath={currentPath}
             onPaste={handlePaste}
             onClearClipboard={handleClearClipboard}
+            isSelectionMode={isSelectionMode}
+            isRecycleBin={isRecycleBin}
           />
         )}
 
-        {/* Mobile Floating Action Button */}
-        {effectiveAuthority === 'modify' && !items?.is_single_file && (
-          <div className="md:hidden absolute bottom-4 right-4 z-50">
-            <input 
-              type="file" 
-              multiple 
-              className="hidden" 
-              ref={fileInputRef} 
-              onChange={handleFileChange} 
-            />
-            <input 
-              type="file" 
-              className="hidden" 
-              ref={folderInputRef} 
-              {...{ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>} 
-              onChange={handleFileChange} 
-            />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <div 
-                  role="button"
-                  className="w-14 h-14 bg-background text-foreground shadow-lg rounded-full border flex items-center justify-center cursor-pointer hover:bg-muted transition-all duration-300"
-                >
-                  <Plus className="w-7 h-7" />
-                </div>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" sideOffset={12}>
-                <DropdownMenuItem onClick={handleCreateFolder}>
-                  <FolderPlus className="mr-2 h-4 w-4" />
-                  <span>Create Folder</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="mr-2 h-4 w-4" />
-                  <span>Upload File</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => folderInputRef.current?.click()}>
-                  <FolderUp className="mr-2 h-4 w-4" />
-                  <span>Upload Folder</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        )}
+        <input
+          type="file"
+          multiple
+          className="hidden"
+          aria-label="Upload files to share"
+          ref={fileInputRef}
+          onChange={handleFileChange}
+        />
+        <input
+          type="file"
+          multiple
+          className="hidden"
+          aria-label="Upload folder to share"
+          ref={folderInputRef}
+          {...{ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>}
+          onChange={handleFileChange}
+        />
+
+        <ShareUploadFab
+          isVisible={isMobileViewport && effectiveAuthority === 'modify' && !isSingleFile && !isRecycleBin && !isRecycleBinSelected && !isProtectedOrdinaryShareContent && !isSelectionMode && clipboardItems.items.length === 0}
+          onCreateFolder={handleCreateFolder}
+          onChooseUploadFiles={chooseUploadFiles}
+          onChooseUploadFolder={chooseUploadFolder}
+        />
       </div>
 
-      {selectedVideo && (
-        <VideoPlayerModalGeneric
-          file={selectedVideo}
-          isOpen={!!selectedVideo}
-          onClose={(...args: [boolean, string, boolean, string, number]) => { void handlePlayerClose(...args); }}
-        />
-      )}
-      
-      {selectedPhoto && (
-        <PhotoViewerModal
-          initialFile={selectedPhoto}
-          allItems={visibleItems?.items ?? []}
-          isOpen={!!selectedPhoto}
-          onClose={() => { setSelectedPhoto(null); }}
-        />
-      )}
+      <ShareMediaViewers
+        selectedVideo={selectedVideo}
+        selectedPhoto={selectedPhoto}
+        selectedMusic={selectedMusic}
+        selectedDocument={selectedDocument}
+        selectedPdf={selectedPdf}
+        visibleItems={visibleItems}
+        handlePlayerClose={handlePlayerClose}
+        setSelectedPhoto={setSelectedPhoto}
+        setSelectedMusic={setSelectedMusic}
+        setSelectedDocument={setSelectedDocument}
+        setSelectedPdf={setSelectedPdf}
+      />
       <VersionTag />
 
       <ShareDeleteDialog
@@ -453,6 +586,7 @@ export default function ShareHomePage() {
         onConfirm={confirmDelete}
         itemsToDeleteSize={itemsToDelete?.size ?? 0}
         currentPath={currentPath}
+        isPermanent={isRecycleBin}
         isLoading={isLoading}
       />
 
@@ -490,35 +624,15 @@ export default function ShareHomePage() {
         isOpen={isUploadDuplicateCheckDialogOpen}
         onOpenChange={setIsUploadDuplicateCheckDialogOpen}
         onConfirm={executeUpload}
-        onCancel={() => { setIsUploadDuplicateCheckDialogOpen(false); setPendingUploads(null); }}
+        onCancel={() => {
+          setIsUploadDuplicateCheckDialogOpen(false);
+          setPendingUploads(null);
+        }}
         duplicates={uploadDuplicateItems}
         isLoading={false}
         isChecking={isUploadDuplicateChecking}
       />
 
-      {selectedMusic && (
-        <MusicPreviewModal
-          file={selectedMusic} 
-          isOpen={!!selectedMusic}
-          onClose={() => { setSelectedMusic(null); }} 
-        />
-      )}
-
-      {selectedDocument && (
-        <TextViewerModal
-          file={selectedDocument}
-          isOpen={!!selectedDocument}
-          onClose={() => { setSelectedDocument(null); }}
-        />
-      )}
-
-      {selectedPdf && (
-        <PdfViewerModal
-          file={selectedPdf}
-          isOpen={!!selectedPdf}
-          onClose={() => { setSelectedPdf(null); }}
-        />
-      )}
     </DefaultLayout>
   );
 }

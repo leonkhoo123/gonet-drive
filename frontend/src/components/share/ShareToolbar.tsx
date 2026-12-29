@@ -7,6 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { getGuestParentPath } from "@/components/file-browser/paths";
 
 interface ShareToolbarProps {
   currentPath: string;
@@ -17,6 +18,8 @@ interface ShareToolbarProps {
   clipboardSourceDir?: string;
   isFolderEmpty?: boolean;
   isSingleFile?: boolean;
+  isRecycleBin?: boolean;
+  isAccessDenied?: boolean;
   onBack: () => void;
   onSelectAll: () => void;
   onCut: () => void;
@@ -28,6 +31,8 @@ interface ShareToolbarProps {
   onRefresh: () => void;
   onCreateFolder: () => void;
   onUploadFiles?: (files: File[]) => void;
+  onChooseUploadFiles?: () => void;
+  onChooseUploadFolder?: () => void;
   isRecycleBinSelected?: boolean;
   authority: string;
   isRefreshing?: boolean;
@@ -36,13 +41,14 @@ interface ShareToolbarProps {
 
 export default function ShareToolbar({
   currentPath,
-  shareRoot,
   selectedItemsSize,
   clipboardItemsCount,
   clipboardOperation,
   clipboardSourceDir,
   isFolderEmpty = false,
   isSingleFile = false,
+  isRecycleBin: isRecycleBinView = false,
+  isAccessDenied = false,
   onBack,
   onSelectAll,
   onCut,
@@ -54,6 +60,8 @@ export default function ShareToolbar({
   onRefresh,
   onCreateFolder,
   onUploadFiles,
+  onChooseUploadFiles,
+  onChooseUploadFolder,
   isRecycleBinSelected = false,
   authority,
   isRefreshing = false,
@@ -62,15 +70,19 @@ export default function ShareToolbar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
-  const isRecycleBin = currentPath === '/.cloud_delete' || currentPath.startsWith('/.cloud_delete/');
+  const isRecycleBin = isRecycleBinView;
+  const parentPath = getGuestParentPath(currentPath, isSingleFile);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0 && onUploadFiles) {
-      onUploadFiles(Array.from(e.target.files));
+    try {
+      if (authority === 'modify' && !isSingleFile && !isRecycleBin && !isRecycleBinSelected && !isAccessDenied && e.target.files && e.target.files.length > 0 && onUploadFiles) {
+        onUploadFiles(Array.from(e.target.files));
+      }
+    } finally {
+      // Always reset, including when authority changed while the picker was open.
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (folderInputRef.current) folderInputRef.current.value = "";
     }
-    // reset input so the same files can be selected again if needed
-    if (fileInputRef.current) fileInputRef.current.value = "";
-    if (folderInputRef.current) folderInputRef.current.value = "";
   };
 
   return (
@@ -90,19 +102,21 @@ export default function ShareToolbar({
         onChange={handleFileChange} 
       />
 
-      <Button variant="ghost" size="sm" onClick={onBack} disabled={currentPath === "/" || currentPath === shareRoot} className="h-8 px-2" title="Back">
+      <Button variant="ghost" size="sm" onClick={onBack} disabled={parentPath === null} className="h-8 px-2" title="Back">
         <ArrowLeft className="h-4 w-4 md:mr-1" />
         <span className="hidden md:inline">Back</span>
       </Button>
 
       <div className="h-4 w-[1px] bg-border mx-1" />
 
-      <Button variant="ghost" size="sm" onClick={onSelectAll} className="h-8 w-8 p-0" title="Select All">
-        <CheckSquare className="h-4 w-4" />
-      </Button>
+      {!isAccessDenied && (
+        <Button variant="ghost" size="sm" onClick={onSelectAll} className="h-8 w-8 p-0" title="Select All">
+          <CheckSquare className="h-4 w-4" />
+        </Button>
+      )}
       {authority === 'modify' && (
         <>
-          <Button variant="ghost" size="sm" onClick={onCut} disabled={selectedItemsSize === 0 || isRecycleBinSelected} className="h-8 w-8 p-0" title="Cut">
+          <Button variant="ghost" size="sm" onClick={onCut} disabled={selectedItemsSize === 0 || isRecycleBin || isRecycleBinSelected} className="h-8 w-8 p-0" title="Cut">
             <Scissors className="h-4 w-4" />
           </Button>
           <Button variant="ghost" size="sm" onClick={onCopy} disabled={selectedItemsSize === 0 || isRecycleBin || isRecycleBinSelected} className="h-8 w-8 p-0" title="Copy">
@@ -121,30 +135,32 @@ export default function ShareToolbar({
           <Trash2 className="h-4 w-4" />
         </Button>
       )}
-      <Button variant="ghost" size="sm" onClick={onDownload} disabled={(selectedItemsSize === 0 && isFolderEmpty) || isRecycleBinSelected || isRecycleBin} className="h-8 w-8 p-0" title="Download">
-        <Download className="h-4 w-4" />
-      </Button>
+      {!isAccessDenied && (
+        <Button variant="ghost" size="sm" onClick={onDownload} disabled={(selectedItemsSize === 0 && isFolderEmpty) || isRecycleBinSelected || isRecycleBin} className="h-8 w-8 p-0" title="Download">
+          <Download className="h-4 w-4" />
+        </Button>
+      )}
 
       {authority === 'modify' && (
         <>
           <div className="h-4 w-[1px] bg-border mx-1" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="btn-raised h-8 px-2.5 rounded-lg text-foreground" title="New" disabled={isSingleFile}>
+              <Button variant="ghost" size="sm" className="btn-raised h-8 px-2.5 rounded-lg text-foreground" title="New" disabled={isSingleFile || isRecycleBin || isRecycleBinSelected}>
                 <Plus className="h-4 w-4 md:mr-1" />
                 <span className="hidden md:inline">New</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onClick={onCreateFolder} disabled={isRecycleBin}>
+              <DropdownMenuItem onClick={onCreateFolder} disabled={isRecycleBin || isRecycleBinSelected}>
                 <FolderPlus className="mr-2 h-4 w-4" />
                 <span>Create Folder</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => fileInputRef.current?.click()} disabled={isRecycleBin}>
+              <DropdownMenuItem onClick={() => { if (onChooseUploadFiles) onChooseUploadFiles(); else fileInputRef.current?.click(); }} disabled={isRecycleBin || isRecycleBinSelected}>
                 <Upload className="mr-2 h-4 w-4" />
                 <span>Upload File</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => folderInputRef.current?.click()} disabled={isRecycleBin}>
+              <DropdownMenuItem onClick={() => { if (onChooseUploadFolder) onChooseUploadFolder(); else folderInputRef.current?.click(); }} disabled={isRecycleBin || isRecycleBinSelected}>
                 <FolderUp className="mr-2 h-4 w-4" />
                 <span>Upload Folder</span>
               </DropdownMenuItem>

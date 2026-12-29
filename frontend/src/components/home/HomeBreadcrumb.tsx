@@ -18,13 +18,14 @@ import {
 import { DevicesModal } from "@/components/custom/DevicesModal";
 import { MonitorSmartphone } from "lucide-react";
 import { VideoIntegrityModal } from "@/components/custom/VideoIntegrityModal";
+import { isOwnerRecycleBinRoot, isVirtualRecycleBinPath } from "@/components/file-browser/paths";
 
 interface HomeBreadcrumbProps {
   currentPath: string;
   isFolderEmpty?: boolean;
   onToggleSidebar?: () => void;
   onProperties?: (fileName?: string, isCurrentDir?: boolean) => void;
-  onShare?: (fileName?: string, isCurrentDir?: boolean) => void;
+  onShare?: (fileName?: string, isCurrentDir?: boolean, isFile?: boolean) => void;
   onRefresh?: () => void;
   onDownload?: () => void;
   onEmptyRecycleBin?: () => void;
@@ -57,6 +58,8 @@ export default function HomeBreadcrumb({
   const [isAdmin, setIsAdmin] = useState(false);
   const [devicesModalOpen, setDevicesModalOpen] = useState(false);
   const [integrityModalOpen, setIntegrityModalOpen] = useState(false);
+  const isRecycleBin = isVirtualRecycleBinPath(currentPath);
+  const isRecycleBinRoot = isOwnerRecycleBinRoot(currentPath);
 
   useEffect(() => {
     getMe().then((res) => {
@@ -291,11 +294,11 @@ export default function HomeBreadcrumb({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem onClick={() => onCreateFolder?.()}>
+              <DropdownMenuItem onClick={() => onCreateFolder?.()} disabled={isRecycleBin}>
                 <FolderPlus className="mr-2 h-4 w-4" />
                 Create Folder
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onDownload?.()} disabled={isFolderEmpty || currentPath.split("/").filter(Boolean).pop() === '.cloud_delete'}>
+              <DropdownMenuItem onClick={() => onDownload?.()} disabled={isFolderEmpty || isRecycleBin}>
                 <Download className="mr-2 h-4 w-4" />
                 Download All
               </DropdownMenuItem>
@@ -303,13 +306,13 @@ export default function HomeBreadcrumb({
                 <Info className="mr-2 h-4 w-4" />
                 Info
               </DropdownMenuItem>
-              {currentPath !== "/" && (
-                <DropdownMenuItem onClick={() => onShare?.(undefined, true)}>
+              {currentPath !== "/" && !isRecycleBin && (
+                <DropdownMenuItem onClick={() => onShare?.(undefined, true, false)}>
                   <Share2 className="mr-2 h-4 w-4" />
                   Share
                 </DropdownMenuItem>
               )}
-              {currentPath.split("/").filter(Boolean).pop() === '.cloud_delete' && (
+              {isRecycleBinRoot && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={onEmptyRecycleBin}>

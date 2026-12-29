@@ -1,0 +1,376 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { FileInterface } from "@/api/api-file";
+import { formatBytes, formatLastModified } from "@/utils/utils";
+import {
+  MobileFileListItem,
+  type MobileFileListItemProps,
+} from "./MobileFileListItem";
+
+const file: FileInterface = {
+  name: "Quarterly report.pdf",
+  type: "file",
+  modified: "2025-08-14T12:30:00.000Z",
+  size: 1024,
+  url: "",
+  media_type: "pdf",
+  path: "/Quarterly report.pdf",
+};
+
+function renderItem(
+  item: FileInterface = file,
+  overrides: Partial<Omit<MobileFileListItemProps, "file">> = {},
+) {
+  const props: MobileFileListItemProps = {
+    file: item,
+    index: 2,
+    isSelected: false,
+    isSelectionMode: false,
+    isHidden: false,
+    isCut: false,
+    isRecycleBin: false,
+    viewMode: "list",
+    onActivate: vi.fn(),
+    onTouchStart: vi.fn(),
+    onTouchEnd: vi.fn(),
+    onTouchMove: vi.fn(),
+    onSelect: vi.fn(),
+    ...overrides,
+  };
+
+  const outsideEvents = {
+    click: vi.fn(),
+    contextMenu: vi.fn(),
+    touchStart: vi.fn(),
+    touchEnd: vi.fn(),
+    touchMove: vi.fn(),
+  };
+
+  return {
+    ...render(
+      <div
+        onClick={outsideEvents.click}
+        onContextMenu={outsideEvents.contextMenu}
+        onTouchStart={outsideEvents.touchStart}
+        onTouchEnd={outsideEvents.touchEnd}
+        onTouchMove={outsideEvents.touchMove}
+        onTouchCancel={outsideEvents.touchEnd}
+      >
+        <MobileFileListItem {...props} />
+      </div>,
+    ),
+    props,
+    outsideEvents,
+  };
+}
+
+function getFileRow(): HTMLElement {
+  const row = document.getElementById("file-item-2");
+  if (!row) throw new Error("Expected file-item-2 to be rendered");
+  return row;
+}
+
+describe("MobileFileListItem", () => {
+  it("renders a filename-first list row with separate modified and size metadata", () => {
+    renderItem();
+
+    const filename = screen.getByText(file.name);
+    const modified = screen.getByText(formatLastModified(file.modified));
+    const size = screen.getByText(formatBytes(file.size));
+
+    expect(filename).toBeVisible();
+    expect(modified).toBeVisible();
+    expect(size).toBeVisible();
+    expect(filename.compareDocumentPosition(modified) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(modified.compareDocumentPosition(size) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(modified.parentElement).toHaveClass("justify-between", "min-w-0");
+    expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
+    expect(getFileRow()).toHaveClass("pl-3");
+    expect(getFileRow()).not.toHaveClass("pl-[54px]", "rounded-xl");
+    expect(modified.parentElement?.parentElement).toHaveClass("border-b", "border-border/50");
+  });
+
+  it.each<{ viewMode: "list" | "grid"; isSelectionMode: boolean }>([
+    { viewMode: "list", isSelectionMode: false },
+    { viewMode: "list", isSelectionMode: true },
+    { viewMode: "grid", isSelectionMode: false },
+    { viewMode: "grid", isSelectionMode: true },
+  ])("has only activation/selection controls, with no per-file menu ($viewMode, selection=$isSelectionMode)", (options) => {
+    renderItem(file, options);
+
+    expect(document.querySelectorAll("button")).toHaveLength(options.isSelectionMode ? 1 : 0);
+    expect(screen.queryByRole("button", { name: /more|menu|options/i })).not.toBeInTheDocument();
+    if (options.isSelectionMode) {
+      expect(screen.getByRole("button", { name: `Select ${file.name}` })).toBeVisible();
+      if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-[54px]");
+    } else {
+      expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
+      if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-3");
+    }
+    expect(screen.getByRole("button", {
+      name: options.isSelectionMode ? `Activate file ${file.name}` : `Open file ${file.name}`,
+    })).toBeVisible();
+  });
+
+  it("forwards activation and touch handlers on the correctly indexed main element", async () => {
+    const user = userEvent.setup();
+    const { props, outsideEvents } = renderItem();
+    const targetIds: string[] = [];
+    vi.mocked(props.onActivate).mockImplementation((event) => {
+      targetIds.push(event.currentTarget.id);
+    });
+    const main = screen.getByText(file.name);
+
+    await user.click(main);
+    expect(props.onActivate).toHaveBeenCalledTimes(1);
+    expect(targetIds).toEqual(["file-item-2"]);
+
+    const row = getFileRow();
+    fireEvent.touchStart(row);
+    fireEvent.touchMove(row);
+    fireEvent.touchEnd(row);
+    fireEvent.touchCancel(row);
+
+    expect(props.onTouchStart).toHaveBeenCalledTimes(1);
+    expect(props.onTouchMove).toHaveBeenCalledTimes(1);
+    expect(props.onTouchEnd).toHaveBeenCalledTimes(2);
+    expect(outsideEvents.click).toHaveBeenCalledTimes(1);
+    expect(outsideEvents.touchStart).toHaveBeenCalledTimes(1);
+    expect(outsideEvents.touchMove).toHaveBeenCalledTimes(1);
+    expect(outsideEvents.touchEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it("supports keyboard activation without hijacking selection-button keys", async () => {
+    const user = userEvent.setup();
+    const { props } = renderItem(file, { isSelectionMode: true });
+    const row = getFileRow();
+
+    row.focus();
+    await user.keyboard("{Enter}");
+    expect(props.onActivate).toHaveBeenCalledTimes(1);
+
+    await user.keyboard(" ");
+    expect(props.onActivate).toHaveBeenCalledTimes(2);
+
+    screen.getByRole("button", { name: `Select ${file.name}` }).focus();
+    await user.keyboard(" ");
+    expect(props.onSelect).toHaveBeenCalledTimes(1);
+    expect(props.onActivate).toHaveBeenCalledTimes(2);
+  });
+
+  it("exposes selected state and semantic selected colors", () => {
+    renderItem(file, { isSelected: true, isSelectionMode: true });
+
+    const selection = screen.getByRole("button", { name: `Deselect ${file.name}` });
+    expect(selection).toHaveAttribute("aria-pressed", "true");
+    expect(selection.querySelector("svg")).toBeInTheDocument();
+    expect(document.getElementById("file-item-2")).toHaveClass("border-primary/30", "bg-primary/10");
+    expect(screen.getByText(file.name)).toHaveClass("text-foreground");
+  });
+
+  it("stops selection click/touch propagation without activating the file or its long press", async () => {
+    const user = userEvent.setup();
+    const { props, outsideEvents } = renderItem(file, { isSelectionMode: true });
+    const selection = screen.getByRole("button", { name: `Select ${file.name}` });
+
+    fireEvent.touchStart(selection);
+    fireEvent.touchMove(selection);
+    fireEvent.touchEnd(selection);
+    fireEvent.touchCancel(selection);
+
+    expect(props.onTouchStart).not.toHaveBeenCalled();
+    expect(props.onTouchEnd).not.toHaveBeenCalled();
+    expect(props.onTouchMove).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(outsideEvents.touchStart).not.toHaveBeenCalled();
+    expect(outsideEvents.touchEnd).not.toHaveBeenCalled();
+    expect(outsideEvents.touchMove).not.toHaveBeenCalled();
+
+    await user.click(selection);
+    expect(props.onSelect).toHaveBeenCalledTimes(1);
+    expect(props.onActivate).not.toHaveBeenCalled();
+    expect(outsideEvents.click).not.toHaveBeenCalled();
+    expect(selection).toHaveAttribute("aria-pressed", "false");
+    expect(selection).toHaveClass("size-12");
+  });
+
+  it("suppresses native context menus on mobile rows without affecting activation", () => {
+    const { props, outsideEvents } = renderItem(file, { isSelectionMode: true });
+    const rowEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    const controlEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+
+    getFileRow().dispatchEvent(rowEvent);
+    screen.getByRole("button", { name: `Select ${file.name}` }).dispatchEvent(controlEvent);
+
+    expect(rowEvent.defaultPrevented).toBe(true);
+    expect(controlEvent.defaultPrevented).toBe(true);
+    expect(outsideEvents.contextMenu).not.toHaveBeenCalled();
+    expect(props.onActivate).not.toHaveBeenCalled();
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
+  it.each<"list" | "grid">(["list", "grid"])(
+    "suppresses long-press context menus on %s media rows",
+    (viewMode) => {
+      const mediaFile = { ...file, media_type: "photo", url: "/photo/play/file/photo.jpg" };
+      const { outsideEvents } = renderItem(mediaFile, { viewMode });
+      const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+
+      getFileRow().dispatchEvent(event);
+
+      expect(event.defaultPrevented).toBe(true);
+      expect(outsideEvents.contextMenu).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each<[number, string]>([
+    [0, "0 items"],
+    [1, "1 item"],
+    [24, "24 items"],
+  ])("shows exact singular/plural folder count: %s", (count, label) => {
+    const folder: FileInterface & { item_count: number } = {
+      ...file,
+      name: "Documents",
+      type: "dir",
+      item_count: count,
+    };
+    renderItem(folder);
+
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Select Documents" })).not.toBeInTheDocument();
+  });
+
+  it("shows an accessible Unavailable label for a missing folder count, not a fake zero", () => {
+    renderItem({ ...file, type: "dir", name: "Documents" });
+
+    const unavailable = screen.getByText("Unavailable");
+    expect(unavailable).toBeVisible();
+    expect(unavailable).toHaveAttribute("title", "Folder item count is unavailable");
+    expect(unavailable).toHaveAccessibleName("Folder item count is unavailable");
+    expect(screen.queryByText("0 items")).not.toBeInTheDocument();
+  });
+
+  it("treats a null or invalid API count as unavailable", () => {
+    const folder: FileInterface & { item_count: number | null } = {
+      ...file,
+      type: "dir",
+      name: "Documents",
+      item_count: null,
+    };
+    const view = renderItem(folder);
+    expect(screen.getByText("Unavailable")).toHaveAttribute("title", "Folder item count is unavailable");
+
+    view.rerender(<MobileFileListItem {...view.props} file={{ ...folder, item_count: Number.NaN }} />);
+    expect(screen.getByText("Unavailable")).toHaveAttribute("title", "Folder item count is unavailable");
+  });
+
+  it("places a grid selection circle top-left and the shared indicator top-right", () => {
+    renderItem({ ...file, isShared: true, type: "dir", item_count: 24 }, {
+      viewMode: "grid",
+      isSelected: true,
+      isSelectionMode: true,
+    });
+
+    expect(screen.getByRole("button", { name: `Deselect ${file.name}` })).toHaveClass("absolute", "left-0", "top-0");
+    const shared = screen.getByRole("img", { name: "Shared" });
+    expect(shared.parentElement).toHaveClass("absolute", "right-2", "top-3");
+
+    const modified = screen.getByText(formatLastModified(file.modified));
+    const count = screen.getByText("24 items");
+    expect(modified.parentElement).toBe(count.parentElement);
+    expect(modified.parentElement).toHaveClass("flex", "justify-between", "min-w-0");
+    expect(document.getElementById("file-item-2")).toHaveClass("flex-col", "bg-primary/10");
+  });
+
+  it("keeps normal grid items free of selection controls and reserved checkbox spacing", () => {
+    renderItem({ ...file, media_type: "photo", url: "/photo/play/file/x.jpg" }, { viewMode: "grid", isSelectionMode: false });
+
+    expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
+    const previewWrapper = getFileRow().querySelector("img")?.parentElement;
+    expect(previewWrapper?.parentElement).not.toHaveClass("mt-9");
+  });
+
+  it.each<"list" | "grid">(["list", "grid"])("preserves shared, corrupt-video and pinned indicators in %s", (viewMode) => {
+    renderItem({
+      ...file,
+      media_type: "video",
+      isShared: true,
+      integrity_status: "corrupt",
+      url: "",
+    }, { viewMode, isPinned: true });
+
+    expect(screen.getByRole("img", { name: "Shared" }).querySelector("svg")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Corrupt video" }).querySelector("svg")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Pinned folder" }).querySelector("svg")).toBeInTheDocument();
+  });
+
+  it("falls back to a larger icon when a photo thumbnail cannot load", () => {
+    const photo: FileInterface = {
+      ...file,
+      name: "Landscape.jpg",
+      media_type: "photo",
+      url: "/user/photo/play/Landscape.jpg",
+    };
+    renderItem(photo);
+
+    const thumbnail = screen.getByRole("img", { name: "Landscape.jpg" });
+    expect(thumbnail).toHaveAttribute("src", "/user/photo/thumbnail/Landscape.jpg");
+    fireEvent.error(thumbnail);
+    expect(screen.queryByRole("img", { name: "Landscape.jpg" })).not.toBeInTheDocument();
+    expect(document.querySelector("svg")).toBeInTheDocument();
+  });
+
+  it("constrains long filenames and metadata so a 320px row can truncate", () => {
+    const longName = "A very long filename with an intentionally-unbroken-name-and-extension.pdf";
+    renderItem({ ...file, name: longName });
+
+    expect(document.getElementById("file-item-2")).toHaveClass("w-full", "min-w-0", "max-w-full");
+    expect(screen.getByText(longName)).toHaveClass("truncate", "min-w-0", "flex-1");
+    expect(screen.getByText(formatLastModified(file.modified))).toHaveClass("truncate", "min-w-0", "flex-1");
+    expect(screen.getByText(formatBytes(file.size))).toHaveClass("shrink-0", "whitespace-nowrap");
+  });
+
+  it("disables protected .cloud_delete rows outside confirmed bin surfaces", () => {
+    const binNamedFolder = { ...file, type: "dir" as const, name: ".cloud_delete", item_count: 0 };
+    const { props } = renderItem(binNamedFolder, {
+      allowRecycleBinAlias: false,
+      isProtected: true,
+      isRecycleBin: false,
+      isSelectionMode: true,
+    });
+
+    expect(screen.getByText(".cloud_delete")).toBeVisible();
+    expect(screen.queryByText("Recycle Bin")).not.toBeInTheDocument();
+    const protectedRow = screen.getByRole("button", { name: "Protected item .cloud_delete, unavailable" });
+    expect(protectedRow).toHaveAttribute("aria-disabled", "true");
+    expect(protectedRow).toHaveAttribute("tabindex", "-1");
+    expect(screen.queryByRole("button", { name: "Select .cloud_delete" })).not.toBeInTheDocument();
+
+    fireEvent.click(protectedRow);
+    expect(props.onActivate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the recycle-bin alias for an API-confirmed bin surface", () => {
+    renderItem({ ...file, type: "dir", name: ".cloud_delete", item_count: 0 }, {
+      allowRecycleBinAlias: true,
+      isRecycleBin: true,
+    });
+
+    expect(screen.getByText("Recycle Bin")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Open folder Recycle Bin, in Recycle Bin" })).toBeVisible();
+  });
+
+  it("labels the recycle bin and preserves hidden/cut visual state", () => {
+    renderItem({ ...file, type: "dir", name: ".cloud_delete" }, {
+      isHidden: true,
+      isCut: true,
+      isRecycleBin: true,
+    });
+
+    expect(screen.getByText("Recycle Bin")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Select Recycle Bin" })).not.toBeInTheDocument();
+    expect(document.getElementById("file-item-2")).toHaveClass("opacity-50");
+    expect(document.getElementById("file-item-2")).toHaveAccessibleName("Open folder Recycle Bin, hidden, cut, in Recycle Bin");
+  });
+});

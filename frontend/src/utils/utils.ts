@@ -63,14 +63,76 @@ export function formatLastModified(isoString: string): string {
 // Example Output for '2025-08-14T23:38:23.8941697+08:00' (in a typical US locale):
 // "Aug 14, 2025, 11:38 PM"
 
+const encodePathSegments = (path: string) => path.split('/').map(segment => encodeURIComponent(segment)).join('/');
+
+const decodePathSegments = (path: string) => path.split('/').map(segment => {
+    try {
+        return decodeURIComponent(segment);
+    } catch {
+        // A malformed percent sequence is a literal filename, not an exception.
+        return segment;
+    }
+}).join('/');
+
+const RECYCLE_BIN_VIRTUAL_PATH = '/.cloud_delete';
+
 export const encodePathToUrl = (path: string) => {
-    if (path === '/.cloud_delete') return '/recycle_bin';
-    if (path.startsWith('/.cloud_delete/')) return path.replace('/.cloud_delete/', '/recycle_bin/');
-    return path;
+    if (path === RECYCLE_BIN_VIRTUAL_PATH) return '/recycle_bin';
+    if (path.startsWith(`${RECYCLE_BIN_VIRTUAL_PATH}/`)) {
+        return '/recycle_bin/' + encodePathSegments(path.slice(`${RECYCLE_BIN_VIRTUAL_PATH}/`.length));
+    }
+    return encodePathSegments(path);
 };
 
 export const decodeUrlToPath = (urlPath: string) => {
-    if (urlPath === '/recycle_bin') return '/.cloud_delete';
-    if (urlPath.startsWith('/recycle_bin/')) return urlPath.replace('/recycle_bin/', '/.cloud_delete/');
-    return urlPath;
+    const decodedPath = decodePathSegments(urlPath) || '/';
+    if (decodedPath === '/recycle_bin') return RECYCLE_BIN_VIRTUAL_PATH;
+    if (decodedPath.startsWith('/recycle_bin/')) return decodedPath.replace('/recycle_bin/', `${RECYCLE_BIN_VIRTUAL_PATH}/`);
+    return decodedPath;
+};
+
+/** Guest paths stay literal: only owner routes use the recycle_bin alias. */
+export const encodeGuestPathToUrl = (path: string, isRecycleBinShare = false) => {
+    const encodedPath = encodePathSegments(path || '/');
+    if (!isRecycleBinShare) return encodedPath;
+    if (!path || path === '/') return RECYCLE_BIN_VIRTUAL_PATH;
+    return `${RECYCLE_BIN_VIRTUAL_PATH}${encodedPath.startsWith('/') ? encodedPath : `/${encodedPath}`}`;
+};
+
+export const decodeGuestUrlToPath = (
+    urlPath: string,
+    options: { stripVirtualBinPrefix?: boolean } = {},
+) => {
+    const decodedPath = decodePathSegments(urlPath) || '/';
+    if (!options.stripVirtualBinPrefix) return decodedPath;
+    if (decodedPath === RECYCLE_BIN_VIRTUAL_PATH) return '/';
+    if (decodedPath.startsWith(`${RECYCLE_BIN_VIRTUAL_PATH}/`)) {
+        return decodedPath.slice(RECYCLE_BIN_VIRTUAL_PATH.length) || '/';
+    }
+    return decodedPath;
+};
+
+const GUEST_RECYCLE_BIN_QUERY_PARAM = 'share_bin';
+
+/** The explicit query flag distinguishes a real bin share from a literal path. */
+export const isGuestRecycleBinRoute = (search: string) =>
+    new URLSearchParams(search).get(GUEST_RECYCLE_BIN_QUERY_PARAM) === '1';
+
+export const updateGuestRecycleBinSearch = (search: string, isRecycleBinShare: boolean) => {
+    const normalizedSearch = search && !search.startsWith('?') ? `?${search}` : search;
+    if (isGuestRecycleBinRoute(search) === isRecycleBinShare) return normalizedSearch;
+    const params = new URLSearchParams(normalizedSearch);
+    if (isRecycleBinShare) params.set(GUEST_RECYCLE_BIN_QUERY_PARAM, '1');
+    else params.delete(GUEST_RECYCLE_BIN_QUERY_PARAM);
+    const nextSearch = params.toString();
+    return nextSearch ? `?${nextSearch}` : '';
+};
+
+/** Extract the part of a route after its browser base, without interpreting it. */
+export const getRelativeUrlPath = (pathname: string, baseRoute: string) => {
+    if (pathname === baseRoute) return '/';
+    if (pathname.startsWith(`${baseRoute}/`)) {
+        return pathname.slice(baseRoute.length) || '/';
+    }
+    return '/';
 };

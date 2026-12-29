@@ -212,8 +212,7 @@ export default function HomeSidebar({ isOpen, onClose, isWsConnected, isHealthCo
   };
 
   const isActive = (path: string) => {
-    let currentPath = decodeURIComponent(location.pathname.replace("/home", "")) || "/";
-    currentPath = decodeUrlToPath(currentPath);
+    const currentPath = decodeUrlToPath(location.pathname.replace("/home", "") || "/");
     return currentPath === path;
   };
 

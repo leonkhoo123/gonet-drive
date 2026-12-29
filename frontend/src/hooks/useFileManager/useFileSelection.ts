@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from "react-router-dom";
 import { type ItemsResponse, type FileInterface } from "@/api/api-file";
-import { encodePathToUrl} from "@/utils/utils";
+import { encodeGuestPathToUrl, encodePathToUrl, updateGuestRecycleBinSearch } from "@/utils/utils";
+import { useMobileViewport } from "@/hooks/useMobileViewport";
+import { hasProtectedRecycleBinContent, joinFilePath } from "@/components/file-browser/paths";
 
 export function useFileSelection(
   items: ItemsResponse | undefined, 
@@ -11,42 +13,102 @@ export function useFileSelection(
   setSelectedMusic: (music: FileInterface | null) => void,
   setSelectedDocument: (document: FileInterface | null) => void,
   setSelectedPdf: (pdf: FileInterface | null) => void,
-  baseRoute = "/home"
+  baseRoute = "/home",
+  isRecycleBinShare = false,
 ) {
   const location = useLocation();
   const navigate = useNavigate();
   const [selectedItems, setSelectedItems] = useState<Set<string>>(() => new Set());
   const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
   const [selectionAnchorIndex, setSelectionAnchorIndex] = useState<number | null>(null);
-
-  // Clear selections when changing directories
-  useEffect(() => {
-    setSelectedItems(new Set());
-    setLastSelectedIndex(null);
-    setSelectionAnchorIndex(null);
-  }, [location]);
+  // Selected items already imply selection mode. This small explicit state is
+  // needed only when More > Select enters the mode with zero items selected.
+  const [isExplicitSelectionMode, setIsExplicitSelectionMode] = useState(false);
+  const isMobileLayout = useMobileViewport();
+  const isShareRoute = baseRoute.startsWith("/share/");
+  const isProtectedGuestContent =
+    isShareRoute && !isRecycleBinShare && hasProtectedRecycleBinContent(currentPath, items?.items);
+  const navigateToFilePath = (path: string) => {
+    const encodedPath = isShareRoute
+      ? encodeGuestPathToUrl(path, isRecycleBinShare)
+      : encodePathToUrl(path);
+    const search = isShareRoute
+      ? updateGuestRecycleBinSearch(window.location.search, isRecycleBinShare)
+      : window.location.search;
+    void navigate(baseRoute + encodedPath + search);
+  };
+  const isSelectionMode = selectedItems.size > 0 || isExplicitSelectionMode;
 
   const handleClearSelection = useCallback(() => {
     setSelectedItems(new Set());
+    setIsExplicitSelectionMode(false);
     setLastSelectedIndex(null);
     setSelectionAnchorIndex(null);
   }, []);
 
+  const handleEnterSelectionMode = useCallback(() => {
+    if (isProtectedGuestContent) return;
+    setIsExplicitSelectionMode(true);
+  }, [isProtectedGuestContent]);
+
+  // Clear selections and zero-item Select mode when changing directories.
+  useEffect(() => {
+    handleClearSelection();
+  }, [location, handleClearSelection]);
+
   const handleSelectAll = useCallback(() => {
-    if (!items?.items) return;
+    if (isProtectedGuestContent || !items?.items) return;
     const allNames = new Set(items.items.map(item => item.name));
     setSelectedItems(allNames);
-  }, [items, setSelectedItems]);
+  }, [items, setSelectedItems, isProtectedGuestContent]);
+
+  const handleToggleSelectAll = useCallback(() => {
+    if (isProtectedGuestContent) return;
+    const visibleNames = (items?.items ?? []).map(item => item.name);
+    if (visibleNames.length === 0) return;
+    const allVisibleSelected = visibleNames.every(name => selectedItems.has(name));
+    setIsExplicitSelectionMode(true);
+    if (isMobileLayout) {
+      // Mobile select-all operates on exactly the visible listing. Deselect-all
+      // must reach an explicit empty selection rather than retaining stale names.
+      setSelectedItems(allVisibleSelected ? new Set() : new Set(visibleNames));
+      return;
+    }
+    // Preserve desktop's existing additive select-all behavior.
+    setSelectedItems(prev => {
+      const next = new Set(prev);
+      for (const name of visibleNames) {
+        if (allVisibleSelected) next.delete(name);
+        else next.add(name);
+      }
+      return next;
+    });
+  }, [items, selectedItems, isMobileLayout, isProtectedGuestContent]);
+
+  const handleSelectItem = useCallback((fileInfo: FileInterface, index: number) => {
+    if (isProtectedGuestContent) return;
+    setSelectedItems(prev => {
+      const next = new Set(prev);
+      if (next.has(fileInfo.name)) next.delete(fileInfo.name);
+      else next.add(fileInfo.name);
+      if (next.size === 0) setIsExplicitSelectionMode(false);
+      setSelectionAnchorIndex(index);
+      setLastSelectedIndex(index);
+      return next;
+    });
+  }, [isProtectedGuestContent]);
 
   const handleFileClick = (fileInfo: FileInterface, index: number, event: React.MouseEvent) => {
     event.stopPropagation();
+    if (isProtectedGuestContent) return;
     
-    // On touch devices (pointer: coarse), a single click/tap should enter the folder or open the file
-    // unless they are using modifier keys (which is rare on touch, but still handled).
+    // On mobile layouts and touch devices, a single click/tap opens an item
+    // unless they are using modifier keys. Desktop md-and-above behavior is unchanged.
     const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
+    const useSimpleTap = isTouchDevice || isMobileLayout;
     
-    if (isTouchDevice && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-      if (selectedItems.size > 0) {
+    if (useSimpleTap && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+      if (isSelectionMode) {
         setSelectedItems(prev => {
           const newSet = new Set(prev);
           if (newSet.has(fileInfo.name)) {
@@ -54,6 +116,7 @@ export function useFileSelection(
           } else {
             newSet.add(fileInfo.name);
           }
+          if (newSet.size === 0) setIsExplicitSelectionMode(false);
           setSelectionAnchorIndex(index);
           setLastSelectedIndex(index);
           return newSet;
@@ -72,8 +135,8 @@ export function useFileSelection(
       } else if (fileInfo.media_type === "pdf") {
         setSelectedPdf(fileInfo);
       } else if (fileInfo.type === "dir") {
-        const newPath = currentPath === "/" ? `/${fileInfo.name}` : `${currentPath}/${fileInfo.name}`;
-        void navigate(baseRoute + encodePathToUrl(newPath) + window.location.search);
+        const newPath = joinFilePath(currentPath, fileInfo.name);
+        navigateToFilePath(newPath);
       }
       return;
     }
@@ -110,6 +173,7 @@ export function useFileSelection(
   };
 
   const handleFileContextMenu = (fileInfo: FileInterface, index: number) => {
+    if (isProtectedGuestContent) return;
     setSelectedItems(prev => {
       if (prev.has(fileInfo.name)) {
         return prev;
@@ -123,8 +187,9 @@ export function useFileSelection(
   };
 
   const handleFileDoubleClick = (fileInfo: FileInterface) => {
+    if (isProtectedGuestContent) return;
     const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
-    if (isTouchDevice) {
+    if (isTouchDevice || isMobileLayout) {
       // Prevent double click on touch devices to avoid triggering twice if double tap happens
       return;
     }
@@ -140,20 +205,24 @@ export function useFileSelection(
     } else if (fileInfo.media_type === "pdf") {
       setSelectedPdf({ ...fileInfo });
     } else if (fileInfo.type === "dir") {
-      const newPath = currentPath === "/" ? `/${fileInfo.name}` : `${currentPath}/${fileInfo.name}`;
-      void navigate(baseRoute + encodePathToUrl(newPath) + window.location.search);
+      const newPath = joinFilePath(currentPath, fileInfo.name);
+      navigateToFilePath(newPath);
     }
   };
 
   return {
     selectedItems,
     setSelectedItems,
+    isSelectionMode,
     lastSelectedIndex,
     setLastSelectedIndex,
     selectionAnchorIndex,
     setSelectionAnchorIndex,
     handleClearSelection,
+    handleEnterSelectionMode,
     handleSelectAll,
+    handleToggleSelectAll,
+    handleSelectItem,
     handleFileClick,
     handleFileContextMenu,
     handleFileDoubleClick

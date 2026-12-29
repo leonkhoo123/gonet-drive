@@ -14,6 +14,7 @@ interface ShareDeleteDialogProps {
   onConfirm: () => void | Promise<void>;
   itemsToDeleteSize: number;
   currentPath: string;
+  isPermanent?: boolean;
   isLoading: boolean;
 }
 
@@ -22,7 +23,7 @@ export default function ShareDeleteDialog({
   onOpenChange,
   onConfirm,
   itemsToDeleteSize,
-  currentPath,
+  isPermanent = false,
   isLoading,
 }: ShareDeleteDialogProps) {
   return (
@@ -31,7 +32,7 @@ export default function ShareDeleteDialog({
         <DialogHeader>
           <DialogTitle>Delete Items</DialogTitle>
           <DialogDescription>
-            {currentPath.startsWith("/.cloud_delete") 
+            {isPermanent
               ? `Are you sure you want to permanently delete ${String(itemsToDeleteSize)} item(s)? This action cannot be undone.`
               : `Are you sure you want to delete ${String(itemsToDeleteSize)} item(s)?`}
           </DialogDescription>

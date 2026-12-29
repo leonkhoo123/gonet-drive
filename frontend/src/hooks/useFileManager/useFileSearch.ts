@@ -26,7 +26,9 @@ export function useFileSearch(items: ItemsResponse | undefined, currentPath: str
 
   const focusInput = useCallback(() => {
     setTimeout(() => {
-      document.querySelector<HTMLInputElement>('[data-file-search-input]')?.focus();
+      const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('[data-file-search-input]'));
+      const visibleInput = inputs.find(input => input.offsetParent !== null) ?? inputs.at(0);
+      visibleInput?.focus();
     }, 0);
   }, []);
 

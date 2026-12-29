@@ -1,4 +1,4 @@
-import { Folder, UploadCloud, ArrowUp, ArrowDown, LayoutGrid, List, Search } from "lucide-react";
+import { Folder, UploadCloud, ArrowUp, ArrowDown, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { ItemsResponse, FileInterface } from "@/api/api-file";
@@ -27,12 +27,19 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { usePreferences } from "@/context/PreferencesContext";
 import { LongPressPreviewModal } from "@/components/custom/LongPressPreviewModal";
 import FileSearchBar from "./FileSearchBar";
+import { useMobileViewport } from "@/hooks/useMobileViewport";
+import { joinFilePath } from "@/components/file-browser/paths";
 
 interface HomeFileListProps {
   isLoading: boolean;
   error: boolean;
   items?: ItemsResponse;
   selectedItems: Set<string>;
+  isSelectionMode: boolean;
+  onSelectItem: (file: FileInterface, index: number) => void;
+  scrollElement: HTMLDivElement | null;
+  setScrollElement: React.Dispatch<React.SetStateAction<HTMLDivElement | null>>;
+  mobileChromeHeight: number;
   onRefresh: () => void;
   onFileClick: (fileInfo: FileInterface, index: number, event: React.MouseEvent) => void;
   onFileDoubleClick: (fileInfo: FileInterface) => void;
@@ -43,7 +50,7 @@ interface HomeFileListProps {
   onDelete: (fileName?: string) => void;
   onPaste: () => void;
   onProperties: (fileName?: string, isCurrentDir?: boolean) => void;
-  onShare?: (fileName?: string, isCurrentDir?: boolean) => void;
+  onShare?: (fileName?: string, isCurrentDir?: boolean, isFile?: boolean) => void;
   onDownload: (fileName?: string) => void;
   onCreateFolder: () => void;
   clipboardItems: string[];
@@ -64,7 +71,6 @@ interface HomeFileListProps {
   searchQuery: string;
   searchCaseSensitive: boolean;
   isSearchOpen: boolean;
-  onSearchOpen: () => void;
   onSearchClose: () => void;
   onSearchQueryChange: (value: string) => void;
   onToggleSearchCaseSensitive: () => void;
@@ -78,7 +84,7 @@ const FileListSkeleton = ({ viewMode }: { viewMode: 'list' | 'grid' }) => {
 
   if (viewMode === 'grid') {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-4 p-4 pb-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3 p-3 pb-0 md:gap-4 md:p-4 md:pb-0">
         {Array.from({ length: 8 }).map((_, i) => (
           <div
             key={skeletonKeys[i]}            className={`flex flex-col items-center p-3 rounded-lg border border-transparent ${i >= 5 ? fadeOpacities[i - 5] : ''}`}
@@ -125,6 +131,11 @@ export default function HomeFileList({
   error,
   items,
   selectedItems,
+  isSelectionMode,
+  onSelectItem,
+  scrollElement,
+  setScrollElement,
+  mobileChromeHeight,
   onRefresh,
   onFileClick,
   onFileDoubleClick,
@@ -156,15 +167,15 @@ export default function HomeFileList({
   searchQuery,
   searchCaseSensitive,
   isSearchOpen,
-  onSearchOpen,
   onSearchClose,
   onSearchQueryChange,
   onToggleSearchCaseSensitive,
 }: HomeFileListProps) {
   const isSearchActive = searchQuery !== "";
-  const [openDropdownName, setOpenDropdownName] = useState<string | null>(null);
   const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
-  const { viewMode, setViewMode } = usePreferences();
+  const isMobileViewport = useMobileViewport();
+  const useMobileLayout = isTouchDevice || isMobileViewport;
+  const { viewMode } = usePreferences();
   // Swipe-to-go-back state
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null);
   const touchStartX = useRef(0);
@@ -206,7 +217,8 @@ export default function HomeFileList({
     onFileDoubleClick,
     onFileContextMenu,
     selectedItems,
-    isTouchDevice,
+    isSelectionMode,
+    isTouchDevice: useMobileLayout,
     onLongPressPreview: handleLongPressPreview,
   });
 
@@ -217,6 +229,7 @@ export default function HomeFileList({
   }, [items, setTransitioningFolder]);
 
   const displayItems = items;
+  const needsMobileTopSpacer = viewMode === 'grid' || !displayItems?.items || displayItems.items.length === 0;
   const matchingCount = displayItems?.items?.length ?? 0;
   const totalCount = displayItems?.count ?? (displayItems?.folder_count ?? 0) + (displayItems?.file_count ?? 0);
   const footer = displayItems ? (
@@ -231,32 +244,34 @@ export default function HomeFileList({
     </div>
   ) : null;
 
-  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
-
   useEffect(() => {
     if (scrollElement) {
       scrollElement.scrollTop = 0;
     }
   }, [currentPath, scrollElement, searchQuery]);
 
+  useEffect(() => {
+    if (scrollElement && isMobileViewport) scrollElement.scrollTop = 0;
+  }, [isSearchOpen, isMobileViewport, scrollElement]);
+
   // Swipe-to-go-back: touch handlers on the scroll container
   const MIN_SWIPE_DISTANCE = 80;
   const handleSwipeStart = useCallback((e: React.TouchEvent) => {
-    if (selectedItems.size > 0 || currentPath === '/') return;
+    if (isSelectionMode || currentPath === '/') return;
     if (e.touches.length !== 1) return;
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
     setSwipeDir(null);
-  }, [selectedItems.size, currentPath]);
+  }, [isSelectionMode, currentPath]);
   const handleSwipeMove = useCallback((e: React.TouchEvent) => {
-    if (selectedItems.size > 0 || currentPath === '/') return;
+    if (isSelectionMode || currentPath === '/') return;
     if (e.touches.length !== 1) return;
     const dx = e.touches[0].clientX - touchStartX.current;
     const dy = e.touches[0].clientY - touchStartY.current;
     if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 45) {
       setSwipeDir(dx > 0 ? 'right' : 'left');
     }
-  }, [selectedItems.size, currentPath]);
+  }, [isSelectionMode, currentPath]);
   const handleSwipeEnd = useCallback((e: React.TouchEvent) => {
     const endX = e.changedTouches[0].clientX;
     const dx = touchStartX.current > 0 ? endX - touchStartX.current : 0;
@@ -280,13 +295,18 @@ export default function HomeFileList({
   const rowVirtualizer = useVirtualizer({
     count: displayItems?.items?.length ?? 0,
     getScrollElement: () => scrollElement,
-    estimateSize: () => isTouchDevice ? 68 : 48,
+    estimateSize: () => isMobileViewport ? 80 : isTouchDevice ? 68 : 48,
+    // List items are absolutely positioned inside a virtual wrapper that starts at
+    // the top of the scroller. paddingStart supplies the mobile chrome offset
+    // once, without adding a second in-flow spacer to virtualized list mode.
+    paddingStart: isMobileViewport && viewMode === 'list' ? (mobileChromeHeight || 144) : 0,
     overscan: 5,
   });
 
   const fileListContainer = (
-    <div 
+    <div
       ref={setScrollElement}
+      data-file-list-scroller
       onTouchStart={handleSwipeStart}
       onTouchMove={handleSwipeMove}
       onTouchEnd={handleSwipeEnd}
@@ -311,6 +331,11 @@ export default function HomeFileList({
 
       {/* Content Layer - always visible underneath, dimmed during loading */}
       <div className={`min-h-full transition-opacity duration-300 ${isLoading ? 'opacity-40 pointer-events-none' : ''} ${swipeDir === 'right' ? 'animate-slide-out-right' : ''}`}>
+        {/* Grid and empty/loading states need an in-flow chrome spacer. The
+            virtualized list uses paddingStart instead, avoiding a double offset. */}
+        {needsMobileTopSpacer && (
+          <div className="md:hidden" style={{ height: mobileChromeHeight || 144 }} aria-hidden="true" />
+        )}
         {isLoading && !displayItems?.items ? null : !displayItems?.items || displayItems.items.length === 0 ? (
           <>
             {isSearchActive ? (
@@ -329,11 +354,11 @@ export default function HomeFileList({
         ) : (
             <div className={`transition-opacity duration-300 ${isLoading ? 'opacity-50 pointer-events-none' : ''}`}>
               {viewMode === 'grid' ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-4 p-4 pb-0">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-3 p-3 pb-0 md:gap-4 md:p-4 md:pb-0">
                   {displayItems.items.map((file, index) => {
                     const isSelected = selectedItems.has(file.name);
                     const isHidden = file.name.startsWith('.');
-                    const filePath = currentPath === "/" ? `/${file.name}` : `${currentPath}/${file.name}`;
+                    const filePath = joinFilePath(currentPath, file.name);
                     const isCut = clipboardOperation === 'cut' && clipboardItems.includes(filePath);
 
                     return (
@@ -342,13 +367,14 @@ export default function HomeFileList({
                         file={file}
                         index={index}
                         isSelected={isSelected}
+                        isSelectionMode={isSelectionMode}
+                        isMobileViewport={isMobileViewport}
+                        onSelectItem={onSelectItem}
                         isHidden={isHidden}
                         isCut={isCut}
                         isRecycleBin={isRecycleBin}
                         isTouchDevice={isTouchDevice}
                         transitioningFolder={transitioningFolder}
-                        openDropdownName={openDropdownName}
-                        setOpenDropdownName={setOpenDropdownName}
                         handleItemClick={handleItemClick}
                         handleItemDoubleClick={handleItemDoubleClick}
                         handleTouchStart={handleTouchStart}
@@ -390,7 +416,7 @@ export default function HomeFileList({
                     const file = (displayItems.items ?? [])[index];
                     const isSelected = selectedItems.has(file.name);
                     const isHidden = file.name.startsWith('.');
-                    const filePath = currentPath === "/" ? `/${file.name}` : `${currentPath}/${file.name}`;
+                    const filePath = joinFilePath(currentPath, file.name);
                     const isCut = clipboardOperation === 'cut' && clipboardItems.includes(filePath);
 
                     return (
@@ -412,13 +438,14 @@ export default function HomeFileList({
                           file={file}
                           index={index}
                           isSelected={isSelected}
+                          isSelectionMode={isSelectionMode}
+                          isMobileViewport={isMobileViewport}
+                          onSelectItem={onSelectItem}
                           isHidden={isHidden}
                           isCut={isCut}
                           isRecycleBin={isRecycleBin}
                           isTouchDevice={isTouchDevice}
                           transitioningFolder={transitioningFolder}
-                          openDropdownName={openDropdownName}
-                          setOpenDropdownName={setOpenDropdownName}
                           handleItemClick={handleItemClick}
                           handleItemDoubleClick={handleItemDoubleClick}
                           handleTouchStart={handleTouchStart}
@@ -454,6 +481,13 @@ export default function HomeFileList({
             {footer}
           </div>
         )}
+        <div
+          className="md:hidden"
+          style={{
+            height: `calc(${isSelectionMode && clipboardItemsCount > 0 ? "11.5rem" : isSelectionMode ? "7rem" : clipboardItemsCount > 0 ? "6.5rem" : "5.5rem"} + env(safe-area-inset-bottom))`,
+          }}
+          aria-hidden="true"
+        />
       </div>
     </div>
   );
@@ -476,7 +510,7 @@ export default function HomeFileList({
       )}
 
       {/* Table Header */}
-      <div className="flex border-b font-semibold py-3 md:py-2 px-4 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent">
+      <div className="hidden md:flex border-b font-semibold py-3 md:py-2 px-4 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent">
         {isSearchOpen ? (
           <FileSearchBar
             query={searchQuery}
@@ -546,31 +580,9 @@ export default function HomeFileList({
             </DropdownMenu>
           </div>
         )}
-        {!isSearchOpen && (
-          <div className="md:hidden flex items-center justify-end gap-0 pl-1 shrink-0">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => { e.stopPropagation(); setViewMode(viewMode === 'list' ? 'grid' : 'list'); }}
-              className="h-8 w-8 p-0 text-muted-foreground"
-              title={viewMode === 'list' ? "Switch to Grid View" : "Switch to List View"}
-            >
-              {viewMode === 'list' ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => { e.stopPropagation(); onSearchOpen(); }}
-              className="h-8 w-8 p-0 text-muted-foreground"
-              title="Search this folder (/)"
-            >
-              <Search className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
       </div>
 
-      {isTouchDevice ? (
+      {useMobileLayout ? (
         fileListContainer
       ) : (
         <ContextMenu>

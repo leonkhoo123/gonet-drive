@@ -1,16 +1,11 @@
 import { memo, useState } from "react";
-import { Trash2, Folder, Pencil, Trash2 as TrashIcon, Download, Info, Share2, MoreVertical, Scissors, Copy, Clipboard, Users, ExternalLink, AlertTriangle, Pin, PinOff } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Trash2, Folder, Pencil, Trash2 as TrashIcon, Download, Info, Share2, Scissors, Copy, Clipboard, Users, ExternalLink, AlertTriangle, Pin, PinOff } from "lucide-react";
 import { formatBytes, formatLastModified } from "@/utils/utils";
 import type { FileInterface } from "@/api/api-file";
 import { getFileIcon } from "@/utils/fileIcon";
 import { TruncatedText } from "@/components/custom/truncatedText";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { MobileFileListItem } from "@/components/file-browser/MobileFileListItem";
+import { joinFilePath } from "@/components/file-browser/paths";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -23,13 +18,14 @@ interface FileListItemProps {
   file: FileInterface;
   index: number;
   isSelected: boolean;
+  isSelectionMode: boolean;
+  isMobileViewport: boolean;
+  onSelectItem: (file: FileInterface, index: number) => void;
   isHidden: boolean;
   isCut: boolean;
   isRecycleBin: boolean;
   isTouchDevice: boolean;
   transitioningFolder: string | null;
-  openDropdownName: string | null;
-  setOpenDropdownName: (name: string | null) => void;
   handleItemClick: (file: FileInterface, index: number, e: React.MouseEvent) => void;
   handleItemDoubleClick: (file: FileInterface) => void;
   handleTouchStart: (file: FileInterface, index: number) => void;
@@ -39,7 +35,7 @@ interface FileListItemProps {
   onDelete: (fileName?: string) => void;
   onDownload: (fileName?: string) => void;
   onProperties: (fileName?: string) => void;
-  onShare?: (fileName?: string, isCurrentDir?: boolean) => void;
+  onShare?: (fileName?: string, isCurrentDir?: boolean, isFile?: boolean) => void;
   onCut: () => void;
   onCopy: () => void;
   onPaste: () => void;
@@ -60,13 +56,14 @@ export const FileListItem = memo(function FileListItem({
   file,
   index,
   isSelected,
+  isSelectionMode,
+  isMobileViewport,
+  onSelectItem,
   isHidden,
   isCut,
   isRecycleBin,
   isTouchDevice,
   transitioningFolder,
-  openDropdownName,
-  setOpenDropdownName,
   handleItemClick,
   handleItemDoubleClick,
   handleTouchStart,
@@ -93,12 +90,32 @@ export const FileListItem = memo(function FileListItem({
   onUnpinFolder,
 }: FileListItemProps) {
   const [imgErrorUrl, setImgErrorUrl] = useState<string | null>(null);
-  const fileFullPath = currentPath === "/" ? `/${file.name}` : `${currentPath}/${file.name}`;
+  const fileFullPath = joinFilePath(currentPath, file.name);
   const isFilePinned = pinnedPaths?.has(fileFullPath) ?? false;
 
-  const fileContent = viewMode === 'grid' ? (
-    <div id={`file-item-${String(index)}`} className="group h-full w-full">
+  const mobileFileContent = (
+    <MobileFileListItem
+      file={file}
+      index={index}
+      isSelected={isSelected}
+      isSelectionMode={isSelectionMode}
+      isHidden={isHidden}
+      isCut={isCut}
+      isRecycleBin={isRecycleBin}
+      viewMode={viewMode}
+      isPinned={isFilePinned}
+      onActivate={(event) => { handleItemClick(file, index, event); }}
+      onTouchStart={() => { handleTouchStart(file, index); }}
+      onTouchEnd={handleTouchEnd}
+      onTouchMove={handleTouchMove}
+      onSelect={(event) => { event.stopPropagation(); onSelectItem(file, index); }}
+    />
+  );
+
+  const desktopFileContent = viewMode === 'grid' ? (
+    <div className="group h-full w-full">
       <div
+        id={`file-item-${String(index)}`}
         onClick={(e) => { handleItemClick(file, index, e); }}
         onDoubleClick={() => { handleItemDoubleClick(file); }}
         onTouchStart={() => { handleTouchStart(file, index); }}
@@ -159,79 +176,12 @@ export const FileListItem = memo(function FileListItem({
 
         {file.isShared && <Users className="h-4 w-4 text-muted-foreground shrink-0 absolute top-2 left-2 bg-background/50 rounded-full p-0.5" />}
 
-        {selectedItemsSize === 0 && (
-          <div className="md:hidden absolute top-1 right-1">
-            <DropdownMenu 
-              open={openDropdownName === file.name}
-              onOpenChange={(open) => {
-                if (!open) setOpenDropdownName(null);
-              }}
-            >
-              <DropdownMenuTrigger asChild>
-                <div className="absolute inset-0 pointer-events-none" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48" onClick={(e) => { e.stopPropagation(); }}>
-                <DropdownMenuItem disabled={isRecycleBin || file.name === '.cloud_delete'} onClick={(e) => { 
-                  e.stopPropagation(); setOpenDropdownName(null); onRename(file.name);
-                }}>
-                  <Pencil className="mr-2 h-4 w-4" /> Rename
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={file.name === '.cloud_delete'} onClick={(e) => { 
-                  e.stopPropagation(); setOpenDropdownName(null); onDelete(file.name);
-                }} className="text-red-600 focus:bg-red-50 focus:text-red-600 dark:focus:bg-red-950/30">
-                  <TrashIcon className="mr-2 h-4 w-4" /> Delete
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={isRecycleBin} onClick={(e) => { 
-                  e.stopPropagation(); setOpenDropdownName(null); onDownload(file.name);
-                }}>
-                  <Download className="mr-2 h-4 w-4" /> {file.type === "dir" ? "Download All" : "Download"}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={(e) => { 
-                  e.stopPropagation(); setOpenDropdownName(null); onProperties(file.name);
-                }}>
-                  <Info className="mr-2 h-4 w-4" /> Info
-                </DropdownMenuItem>
-                {!isRecycleBin && (
-                  <DropdownMenuItem onClick={(e) => {
-                    e.stopPropagation(); setOpenDropdownName(null); onShare?.(file.name, false);
-                  }}>
-                    <Share2 className="mr-2 h-4 w-4" /> Share
-                  </DropdownMenuItem>
-                )}
-                {!isRecycleBin && file.type === 'dir' && (
-                  <DropdownMenuItem onClick={(e) => {
-                    e.stopPropagation(); setOpenDropdownName(null);
-                    if (isFilePinned) {
-                      onUnpinFolder?.(fileFullPath);
-                    } else {
-                      onPinFolder?.(fileFullPath);
-                    }
-                  }}>
-                    {isFilePinned ? <PinOff className="mr-2 h-4 w-4" /> : <Pin className="mr-2 h-4 w-4" />}
-                    {isFilePinned ? 'Unpin' : 'Pin'}
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-8 w-8 text-muted-foreground bg-background/50 hover:bg-background/80 rounded-full" 
-              onClick={(e) => { 
-                e.stopPropagation(); 
-                setOpenDropdownName(openDropdownName === file.name ? null : file.name);
-              }}
-            >
-              <MoreVertical className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   ) : (
-    <div id={`file-item-${String(index)}`} className="group">
+    <div className="group">
       <div
+        id={`file-item-${String(index)}`}
         onClick={(e) => {
           handleItemClick(file, index, e);
         }}
@@ -313,95 +263,14 @@ export const FileListItem = memo(function FileListItem({
         </div>
 
         {/* ACTIONS (mobile only) */}
-        {selectedItemsSize === 0 && (
-          <div className="md:hidden ml-1 flex items-center shrink-0 relative">
-            <DropdownMenu 
-              open={openDropdownName === file.name}
-              onOpenChange={(open) => {
-                if (!open) setOpenDropdownName(null);
-              }}
-            >
-              <DropdownMenuTrigger asChild>
-                <div className="absolute inset-0 pointer-events-none" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48" onClick={(e) => { e.stopPropagation(); }}>
-                <DropdownMenuItem disabled={isRecycleBin || file.name === '.cloud_delete'} onClick={(e) => { 
-                  e.stopPropagation(); 
-                  setOpenDropdownName(null);
-                  onRename(file.name);
-                }}>
-                  <Pencil className="mr-2 h-4 w-4" />
-                  Rename
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={file.name === '.cloud_delete'} onClick={(e) => { 
-                  e.stopPropagation(); 
-                  setOpenDropdownName(null);
-                  onDelete(file.name);
-                }} className="text-red-600 focus:bg-red-50 focus:text-red-600 dark:focus:bg-red-950/30">
-                  <TrashIcon className="mr-2 h-4 w-4" />
-                  Delete
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={isRecycleBin} onClick={(e) => { 
-                  e.stopPropagation(); 
-                  setOpenDropdownName(null);
-                  onDownload(file.name);
-                }}>
-                  <Download className="mr-2 h-4 w-4" />
-                  {file.type === "dir" ? "Download All" : "Download"}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={(e) => { 
-                  e.stopPropagation(); 
-                  setOpenDropdownName(null);
-                  onProperties(file.name);
-                }}>
-                  <Info className="mr-2 h-4 w-4" />
-                  Info
-                </DropdownMenuItem>
-                {!isRecycleBin && (
-                  <DropdownMenuItem onClick={(e) => {
-                    e.stopPropagation();
-                    setOpenDropdownName(null);
-                    onShare?.(file.name, false);
-                  }}>
-                    <Share2 className="mr-2 h-4 w-4" />
-                    Share
-                  </DropdownMenuItem>
-                )}
-                {!isRecycleBin && file.type === 'dir' && (
-                  <DropdownMenuItem onClick={(e) => {
-                    e.stopPropagation();
-                    setOpenDropdownName(null);
-                    if (isFilePinned) {
-                      onUnpinFolder?.(fileFullPath);
-                    } else {
-                      onPinFolder?.(fileFullPath);
-                    }
-                  }}>
-                    {isFilePinned ? <PinOff className="mr-2 h-4 w-4" /> : <Pin className="mr-2 h-4 w-4" />}
-                    {isFilePinned ? 'Unpin' : 'Pin'}
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-10 w-8 text-muted-foreground" 
-              onClick={(e) => { 
-                e.stopPropagation(); 
-                setOpenDropdownName(openDropdownName === file.name ? null : file.name);
-              }}
-            >
-              <MoreVertical className="h-5 w-5" />
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   );
 
-  if (isTouchDevice) {
+  const useMobileLayout = isTouchDevice || isMobileViewport;
+  const fileContent = useMobileLayout ? mobileFileContent : desktopFileContent;
+
+  if (useMobileLayout) {
     return (
       <div key={file.name}>
         {fileContent}
@@ -430,7 +299,7 @@ export const FileListItem = memo(function FileListItem({
             <ContextMenuSeparator />
           </>
         )}
-        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onCut(); }} disabled={selectedItemsSize === 0 || hasSelectedDelete}>
+        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onCut(); }} disabled={selectedItemsSize === 0 || isRecycleBin || hasSelectedDelete}>
           <Scissors className="mr-2 h-4 w-4" />
           Cut
         </ContextMenuItem>
@@ -478,7 +347,7 @@ export const FileListItem = memo(function FileListItem({
           </ContextMenuItem>
         )}
         {!isRecycleBin && selectedItemsSize <= 1 && (
-          <ContextMenuItem onClick={(e) => { e.stopPropagation(); onShare?.(file.name); }} disabled={selectedItemsSize === 0 || hasSelectedDelete}>
+          <ContextMenuItem onClick={(e) => { e.stopPropagation(); onShare?.(file.name, false, file.type === 'file'); }} disabled={selectedItemsSize === 0 || hasSelectedDelete}>
             <Share2 className="mr-2 h-4 w-4" />
             Share
           </ContextMenuItem>
@@ -495,13 +364,21 @@ export const FileListItem = memo(function FileListItem({
   return (
     prevProps.file.name === nextProps.file.name &&
     prevProps.file.modified === nextProps.file.modified &&
+    prevProps.file.size === nextProps.file.size &&
+    prevProps.file.type === nextProps.file.type &&
+    prevProps.file.url === nextProps.file.url &&
+    prevProps.file.media_type === nextProps.file.media_type &&
+    prevProps.file.isShared === nextProps.file.isShared &&
+    prevProps.file.item_count === nextProps.file.item_count &&
     prevProps.isSelected === nextProps.isSelected &&
+    prevProps.isSelectionMode === nextProps.isSelectionMode &&
+    prevProps.isMobileViewport === nextProps.isMobileViewport &&
+    prevProps.viewMode === nextProps.viewMode &&
     prevProps.isHidden === nextProps.isHidden &&
     prevProps.isCut === nextProps.isCut &&
     prevProps.isRecycleBin === nextProps.isRecycleBin &&
     prevProps.isTouchDevice === nextProps.isTouchDevice &&
     prevProps.transitioningFolder === nextProps.transitioningFolder &&
-    prevProps.openDropdownName === nextProps.openDropdownName &&
     prevProps.clipboardItemsCount === nextProps.clipboardItemsCount &&
     prevProps.clipboardOperation === nextProps.clipboardOperation &&
     prevProps.clipboardSourceDir === nextProps.clipboardSourceDir &&

@@ -6,34 +6,44 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
 
 interface MobileFloatingActionButtonProps {
   isHidden: boolean;
+  isRecycleBin?: boolean;
   onCreateFolder: () => void;
   onUploadFiles: (files: File[]) => Promise<void> | void;
 }
 
 export function MobileFloatingActionButton({
   isHidden,
+  isRecycleBin = false,
   onCreateFolder,
   onUploadFiles,
 }: MobileFloatingActionButtonProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      void onUploadFiles(Array.from(e.target.files));
-    }
-    // reset input so the same files can be selected again if needed
+  const resetInputs = () => {
     if (fileInputRef.current) fileInputRef.current.value = "";
     if (folderInputRef.current) folderInputRef.current.value = "";
   };
 
-  if (isHidden) return null;
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    try {
+      if (!isRecycleBin && e.target.files && e.target.files.length > 0) {
+        void onUploadFiles(Array.from(e.target.files));
+      }
+    } finally {
+      // Always allow the same files to be selected again after a race.
+      resetInputs();
+    }
+  };
+
+  if (isHidden || isRecycleBin) return null;
 
   return (
-    <div className="md:hidden absolute bottom-4 right-4 z-50">
+    <div className="md:hidden absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-50">
       <input
         type="file"
         multiple
@@ -43,6 +53,7 @@ export function MobileFloatingActionButton({
       />
       <input
         type="file"
+        multiple
         className="hidden"
         ref={folderInputRef}
         {...{ webkitdirectory: "", directory: "" } as React.InputHTMLAttributes<HTMLInputElement>}
@@ -50,23 +61,27 @@ export function MobileFloatingActionButton({
       />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <div
-            role="button"
-            className="w-14 h-14 bg-background text-foreground shadow-lg rounded-full border flex items-center justify-center cursor-pointer hover:bg-muted transition-all duration-300"
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-14 w-14 rounded-full bg-background text-foreground shadow-lg hover:bg-muted transition-all duration-300"
+            aria-label="Create or upload files"
+            title="Create or upload files"
           >
-            <Plus className="w-7 h-7" />
-          </div>
+            <Plus className="h-7 w-7" />
+          </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={12}>
           <DropdownMenuItem onClick={onCreateFolder}>
             <FolderPlus className="mr-2 h-4 w-4" />
             <span>Create Folder</span>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+          <DropdownMenuItem onClick={() => { fileInputRef.current?.click(); }}>
             <Upload className="mr-2 h-4 w-4" />
             <span>Upload File</span>
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => folderInputRef.current?.click()}>
+          <DropdownMenuItem onClick={() => { folderInputRef.current?.click(); }}>
             <FolderUp className="mr-2 h-4 w-4" />
             <span>Upload Folder</span>
           </DropdownMenuItem>
