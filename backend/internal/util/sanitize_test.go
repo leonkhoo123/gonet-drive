@@ -342,3 +342,59 @@ func TestSanitizeRepoPathResolved_MissingTarget(t *testing.T) {
 	_, err := SanitizeRepoPathResolved(root, "/nope.txt")
 	assert.True(t, os.IsNotExist(err))
 }
+
+func TestSanitizeRepoPath_AllowsConsecutiveDotsInFilenames(t *testing.T) {
+	root := t.TempDir()
+	names := []string{"my..file.txt", "foo..bar", "..leading.txt"}
+
+	for _, name := range names {
+		want := filepath.Join(root, name)
+		got, err := SanitizeRepoPath(root, "/"+name)
+		require.NoError(t, err, "filename %q should be valid", name)
+		assert.Equal(t, want, got)
+
+		require.NoError(t, os.WriteFile(want, []byte("content"), 0o644))
+		resolved, err := SanitizeRepoPathResolved(root, "/"+name)
+		require.NoError(t, err)
+		assert.Equal(t, want, resolved)
+	}
+
+	got, err := SanitizeRepoPaths(root, names)
+	require.NoError(t, err)
+	assert.Len(t, got, len(names))
+}
+
+func TestSanitizeRepoPath_RejectsDecodedTraversalComponents(t *testing.T) {
+	root := t.TempDir()
+	payloads := []string{
+		"../outside.txt",
+		"folder/../outside.txt",
+		"folder/..",
+		"..\\outside.txt",
+		"folder/./file.txt",
+	}
+
+	for _, payload := range payloads {
+		_, err := SanitizeRepoPath(root, payload)
+		assert.Error(t, err, "path %q must be rejected", payload)
+	}
+
+	_, err := SanitizeRepoPaths(root, []string{"safe..name.txt", "nested/../outside.txt"})
+	assert.Error(t, err)
+}
+
+func TestSanitizeRepoPathResolved_RelativeRepositoryRoot(t *testing.T) {
+	base := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(base, "data", "nested"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(base, "data", "nested", "file.txt"), []byte("data"), 0o644))
+
+	previous, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(base))
+	t.Cleanup(func() { require.NoError(t, os.Chdir(previous)) })
+
+	got, err := SanitizeRepoPathResolved("./data", "/nested/file.txt")
+	require.NoError(t, err)
+	assert.True(t, filepath.IsAbs(got))
+	assert.Equal(t, filepath.Join(base, "data", "nested", "file.txt"), got)
+}

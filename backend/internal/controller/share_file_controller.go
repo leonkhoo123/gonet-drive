@@ -7,7 +7,6 @@ import (
 
 	"go-file-server/internal/config"
 	"go-file-server/internal/httpx"
-	"go-file-server/internal/logger"
 	"go-file-server/internal/middleware"
 	"go-file-server/internal/repository"
 	"go-file-server/internal/service"
@@ -17,7 +16,7 @@ import (
 	gonetjwt "github.com/leonkhoo123/gonet-auth/jwt"
 )
 
-// ShareFileRoutes handles accessing share files
+// ShareFileRoutes handles accessing share files.
 func ShareFileRoutes(router *gin.Engine, shareRepo repository.SharingRepository, jwtSvc *gonetjwt.Service) {
 	// Share File Access (requires shareJwt token)
 	fileAccess := router.Group("/api/share/file")
@@ -50,321 +49,148 @@ func ShareFileRoutes(router *gin.Engine, shareRepo repository.SharingRepository,
 	}
 }
 
-// ensureWithinAuthorizedPath checks if the requested subpath stays within the root of the authorized path
-// It returns the fully resolved path if safe, or an error/empty string if not.
-func ensureWithinAuthorizedPath(authorizedPath string, requestedSubPath string) (string, bool) {
-	authorizedPath = filepath.Clean(authorizedPath)
-	requestedSubPath = filepath.Clean(requestedSubPath)
-
-	// Strip leading slash so filepath.Join treats it as relative, not absolute
-	requestedSubPath = strings.TrimPrefix(requestedSubPath, "/")
-
-	var targetPath string
-	if requestedSubPath == "" || requestedSubPath == "." {
-		targetPath = authorizedPath
-	} else {
-		// Join them and clean again
-		targetPath = filepath.Clean(filepath.Join(authorizedPath, requestedSubPath))
+func shareFileScope(c *gin.Context) (service.ShareScope, bool) {
+	authorizedPath, pathExists := c.Get("authorized_path")
+	authority, authorityExists := c.Get("authority")
+	authorizedPathString, pathOK := authorizedPath.(string)
+	authorityString, authorityOK := authority.(string)
+	if !pathExists || !authorityExists || !pathOK || !authorityOK {
+		httpx.Err(c, http.StatusForbidden, "Invalid share authorization")
+		return service.ShareScope{}, false
 	}
-
-	if authorizedPath == "." {
-		// If authorizedPath is root (.), any path that doesn't go up (..) is valid
-		if strings.HasPrefix(targetPath, "..") {
-			return "", false
-		}
-		return targetPath, true
+	scope := service.ShareScope{
+		AuthorizedPath: authorizedPathString,
+		Authority:      authorityString,
+		ShareID:        c.GetString("share_id"),
 	}
-
-	// Ensure targetPath still starts with the authorizedPath with a trailing slash to prevent partial matches
-	prefix := authorizedPath
-	if !strings.HasSuffix(prefix, "/") {
-		prefix += "/"
+	if repo, ok := c.Get("share_repository"); ok {
+		scope.Repo, _ = repo.(repository.SharingRepository)
 	}
-
-	if targetPath != authorizedPath && !strings.HasPrefix(targetPath, prefix) {
-		return "", false
-	}
-
-	return targetPath, true
+	return scope, true
 }
 
 // ShareFileList lists files within a shared path.
-// @Summary      List Share Files
-// @Description  List files and directories within the authorized share path.
-// @Tags         Share Files
-// @Produce      json
-// @Security     ShareAuth
-// @Param        path       query     string  false  "Directory path"
-// @Param        sort       query     string  false  "Sort by: name, size, modified"
-// @Param        order      query     string  false  "Sort order: asc, desc"
-// @Param        showHidden query     string  false  "Show hidden files: true, false"
-// @Param        X-Share-Id header    string  false  "Share ID"
-// @Param        share_id   query     string  false  "Share ID (alternative)"
-// @Success      200        {object}  map[string]interface{}
-// @Failure      403        {object}  map[string]interface{}
-// @Router       /api/share/file/list [get]
 func ShareFileList(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
-	reqPath := c.Query("path")
-
-	targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), reqPath)
-	if !safe {
-		httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+	scope, ok := shareFileScope(c)
+	if !ok {
 		return
 	}
-
-	c.Set("override_path", targetPath)
-	c.Set("share_root", authorizedPath)
-
-	// We call the dedicated share file list service
-	service.ShareFileList(c, config.AppConfig)
+	c.Set("share_root", scope.AuthorizedPath)
+	service.ShareFileList(c, config.AppConfig, scope)
 }
 
 // ShareFileDownload downloads files from a shared path.
-// @Summary      Download Share Files
-// @Description  Download one or more files/directories from a shared path. Single files are served directly; multiple items are packaged as ZIP.
-// @Tags         Share Files
-// @Produce      octet-stream
-// @Produce      application/zip
-// @Security     ShareAuth
-// @Param        source     query     []string  true  "Source file paths"
-// @Param        X-Share-Id header    string     false  "Share ID"
-// @Param        share_id   query     string     false  "Share ID (alternative)"
-// @Success      200        {file}    binary
-// @Failure      403        {object}  map[string]interface{}
-// @Failure      404        {object}  map[string]interface{}
-// @Router       /api/share/file/download [get]
 func ShareFileDownload(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
-	sources := c.QueryArray("source")
-
-	var safeSources []string
-	for _, src := range sources {
-		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), src)
-		if !safe {
-			httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
-			return
-		}
-		safeSources = append(safeSources, targetPath)
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
 	}
-
-	c.Set("override_sources", safeSources)
-
-	service.ShareDownloadFiles(c, config.AppConfig)
+	c.Set("override_sources", c.QueryArray("source"))
+	c.Set("share_root", scope.AuthorizedPath)
+	service.ShareDownloadFiles(c, config.AppConfig, scope)
 }
 
 // ShareFileProperties gets file/directory properties in a shared path.
-// @Summary      Share File Properties
-// @Description  Get metadata for files/directories in a shared path.
-// @Tags         Share Files
-// @Accept       json
-// @Produce      json
-// @Security     ShareAuth
-// @Param        X-Share-Id header                   string  false  "Share ID"
-// @Param        share_id   query                    string  false  "Share ID (alternative)"
-// @Param        body       body      service.PropertiesReq  true  "Properties request"
-// @Success      200        {object}  service.PropertiesResponse
-// @Failure      403        {object}  map[string]interface{}
-// @Router       /api/share/file/properties [post]
 func ShareFileProperties(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 
-	// Set context values typically expected by FilePropertiesEndpoint
 	var req service.PropertiesReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		httpx.Err(c, http.StatusBadRequest, "Invalid request")
 		return
 	}
-
-	// Validate all requested source paths
-	var safeSources []string
-	for _, p := range req.Sources {
-		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), p)
-		if !safe {
-			httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
-			return
-		}
-		safeSources = append(safeSources, targetPath)
-	}
-	req.Sources = safeSources
-
-	res, err := service.GetFileProperties(req, config.AppConfig)
+	res, err := service.GetShareFileProperties(req, config.AppConfig, scope)
 	if err != nil {
-		logger.L.Error("share file properties failed", "err", err)
-		httpx.Err(c, http.StatusInternalServerError, "failed to get file properties")
+		service.RespondSharePathError(c, err)
 		return
 	}
-
-	// Format the location to be relative to the share root to avoid leaking internal paths
-	if res.Location != "Multiple Locations" {
-		authPath := filepath.ToSlash(filepath.Clean("/" + authorizedPath.(string)))
-		loc := filepath.ToSlash(filepath.Clean("/" + res.Location))
-
-		if loc == authPath {
-			res.Location = "/"
-		} else if strings.HasPrefix(loc, authPath+"/") {
-			res.Location = strings.TrimPrefix(loc, authPath)
-			if res.Location == "" {
-				res.Location = "/"
-			}
-		} else {
-			res.Location = "/"
-		}
-	}
-
 	httpx.OK(c, http.StatusOK, res)
 }
 
 // ShareFileUpload uploads a file chunk to a shared path (requires modify authority).
-// @Summary      Upload to Share
-// @Description  Upload a file chunk to a shared path. Requires modify authority.
-// @Tags         Share Files
-// @Accept       multipart/form-data
-// @Produce      json
-// @Security     ShareAuth
-// @Param        identifier   formData  string  true   "Upload identifier"
-// @Param        status       formData  string  true   "Chunk status: start, uploading, end, cancel"
-// @Param        filename     formData  string  true   "Target filename"
-// @Param        destination  formData  string  true   "Destination directory"
-// @Param        chunkNumber  formData  int     true   "Chunk number (1-indexed)"
-// @Param        totalChunks  formData  int     true   "Total number of chunks"
-// @Param        checksum     formData  string  false  "Chunk checksum"
-// @Param        chunk        formData  file    true   "The chunk file data"
-// @Param        X-Share-Id   header    string  false  "Share ID"
-// @Param        share_id     query     string  false  "Share ID (alternative)"
-// @Success      200  {object}  map[string]interface{}
-// @Failure      400  {object}  map[string]interface{}
-// @Failure      403  {object}  map[string]interface{}
-// @Router       /api/share/file/upload-chunk [post]
 func ShareFileUpload(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 
-	// Apply MaxBytesReader early since we need to parse the form to read the destination
+	// Apply MaxBytesReader early since the destination is part of the form.
 	if config.AppCloudConfig != nil {
 		maxAllowed := config.AppCloudConfig.UploadChunkSize + 1024*1024
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAllowed)
 	}
-
-	reqPath := c.PostForm("destination")
-
-	targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), reqPath)
-	if !safe {
-		httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
-		return
-	}
-
-	// Set the sanitized path back in the context/request so the underlying service uses it
-	c.Set("override_destination", targetPath)
-
-	service.ShareUploadChunk(c, config.AppConfig)
+	service.ShareUploadChunk(c, config.AppConfig, scope)
 }
 
 // ShareFileDelete permanently deletes files (requires modify authority).
-// @Summary      Permanent Delete Share Files
-// @Tags         Share Files
-// @Accept       json
-// @Produce      json
-// @Security     ShareAuth
-// @Param        body  body      service.DeleteReq  true  "Delete request"
-// @Success      200   {object}  map[string]interface{}
-// @Router       /api/share/file/delete-permanent [post]
 func ShareFileDelete(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 
 	var req service.DeleteReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		httpx.Err(c, http.StatusBadRequest, "Invalid request")
 		return
 	}
-
-	var safePaths []string
-	for _, p := range req.Sources {
-		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), p)
-		if !safe {
-			httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path: "+p)
-			return
-		}
-		safePaths = append(safePaths, targetPath)
-	}
-	req.Sources = safePaths
-
-	// Perform actual delete using existing service logic
-	// We'll use DeletePermanentFiles because normal DeleteFiles moves to a .cloud_delete recycle bin
-	// which is likely not what we want for share guests, or we can use regular DeleteFiles
-	err := service.ShareDeletePermanentFiles(req, config.AppConfig, c.GetString("request_id"), "share:"+c.GetString("share_id"))
+	err := service.ShareDeletePermanentFiles(req, config.AppConfig, scope, c.GetString("request_id"), "share:"+c.GetString("share_id"))
 	if err != nil {
-		httpx.Err(c, http.StatusInternalServerError, "Failed to permanently delete files")
+		service.RespondSharePathError(c, err)
 		return
 	}
-
 	httpx.Msg(c, http.StatusOK, "Files permanently deleted successfully")
 }
 
 // ShareCreateFolder creates a folder in a shared path (requires modify authority).
-// @Summary      Create Folder in Share
-// @Tags         Share Files
-// @Accept       json
-// @Produce      json
-// @Security     ShareAuth
-// @Param        body  body      service.CreateFolderReq  true  "Create folder request"
-// @Success      200   {object}  map[string]interface{}
-// @Router       /api/share/file/create-folder [post]
 func ShareCreateFolder(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 
 	var req service.CreateFolderReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		httpx.Err(c, http.StatusBadRequest, "Invalid request format")
 		return
 	}
-
-	targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), req.Dir)
-	if !safe {
-		httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+	if err := service.ShareCreateFolder(req, config.AppConfig, scope); err != nil {
+		service.RespondSharePathError(c, err)
 		return
 	}
-
-	req.Dir = targetPath
-
-	err := service.ShareCreateFolder(req, config.AppConfig)
-	if err != nil {
-		logger.L.Error("share create folder failed", "err", err, "dir", req.Dir, "folderName", req.FolderName)
-		httpx.Err(c, http.StatusInternalServerError, "failed to create folder")
-		return
-	}
-
 	httpx.Msg(c, http.StatusOK, "Folder created successfully")
 }
 
-// ShareFileServe serves media files from a shared path (video, photo, music, document).
-// @Summary      Serve Share Media
-// @Description  Serve media files (video, photo, music, document) from a shared path.
-// @Tags         Share Files
-// @Produce      octet-stream
-// @Security     ShareAuth
-// @Param        filepath  path  string  true  "Relative file path"
-// @Success      200  {file}  binary
-// @Failure      403  {object}  map[string]interface{}
-// @Router       /api/share/file/{mediaType}/play/file/{filepath} [get]
+// ShareFileServe serves media files from an ordinary shared path.
 func ShareFileServe(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 	relPath := c.Param("filepath")
-
-	targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), relPath)
-	if !safe {
-		httpx.Abort(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+	target, err := service.ResolveShareContentPath(config.AppConfig, scope, relPath)
+	if err != nil {
+		service.RespondSharePathError(c, err)
+		return
+	}
+	repoRelative, err := service.ShareRepoRelativePath(config.AppConfig, target)
+	if err != nil {
+		service.RespondSharePathError(c, err)
 		return
 	}
 
-	// Overwrite the parameter so the underlying service uses targetPath as the relative path
+	// Media services reopen their filepath parameter. Supply a repository-relative
+	// path, not the absolute on-disk target that used to be joined onto WORK_DIR.
 	for i, p := range c.Params {
 		if p.Key == "filepath" {
-			c.Params[i].Value = targetPath
+			c.Params[i].Value = "/" + filepath.ToSlash(repoRelative)
 			break
 		}
 	}
 
-	// Check which service to call based on the URL
 	if strings.HasPrefix(c.Request.URL.Path, "/api/share/file/music/") {
 		service.ServeMusic(c, config.AppConfig)
 	} else if strings.HasPrefix(c.Request.URL.Path, "/api/share/file/video/thumbnail/") {
@@ -382,164 +208,94 @@ func ShareFileServe(c *gin.Context) {
 	}
 }
 
-// ShareFileDelete soft-deletes files in a shared path (requires modify authority).
-// @Summary      Soft Delete Share Files
-// @Tags         Share Files
-// @Accept       json
-// @Produce      json
-// @Security     ShareAuth
-// @Param        body  body      service.DeleteReq  true  "Delete request"
-// @Success      200   {object}  map[string]interface{}
-// @Router       /api/share/file/delete [post]
+// ShareFileDeleteSoft soft-deletes files in an ordinary shared path.
 func ShareFileDeleteSoft(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 
 	var req service.DeleteReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		httpx.Err(c, http.StatusBadRequest, "Invalid request")
 		return
 	}
-
-	var safePaths []string
-	for _, p := range req.Sources {
-		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), p)
-		if !safe {
-			httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path: "+p)
-			return
-		}
-		safePaths = append(safePaths, targetPath)
-	}
-	req.Sources = safePaths
-
-	err := service.ShareDeleteFiles(req, config.AppConfig, c.GetString("request_id"), "share:"+c.GetString("share_id"))
+	err := service.ShareDeleteFiles(req, config.AppConfig, scope, c.GetString("request_id"), "share:"+c.GetString("share_id"))
 	if err != nil {
-		httpx.Err(c, http.StatusInternalServerError, "Failed to delete files")
+		service.RespondSharePathError(c, err)
 		return
 	}
-
 	httpx.Msg(c, http.StatusOK, "Files deleted successfully")
 }
 
-// ShareFileRename renames a file in a shared path (requires modify authority).
-// @Summary      Rename File in Share
-// @Tags         Share Files
-// @Accept       json
-// @Produce      json
-// @Security     ShareAuth
-// @Param        body  body      service.RenameReq  true  "Rename request"
-// @Success      200   {object}  map[string]interface{}
-// @Router       /api/share/file/rename [post]
+// ShareFileRename renames a file in a shared path.
 func ShareFileRename(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 
-	var req service.RenameReq
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var payload struct {
+		Source  string `json:"source"`
+		NewName string `json:"newName"`
+		OpID    string `json:"opId"`
+	}
+	if err := c.ShouldBindJSON(&payload); err != nil {
 		httpx.Err(c, http.StatusBadRequest, "Invalid request")
 		return
 	}
-
-	targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), req.Source)
-	if !safe {
-		httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+	req := service.RenameReq{Source: payload.Source, NewName: payload.NewName, OpID: payload.OpID}
+	if err := service.ShareRenameFile(req, config.AppConfig, scope); err != nil {
+		service.RespondSharePathError(c, err)
 		return
 	}
-	req.Source = targetPath
-
-	if err := service.ShareRenameFile(req, config.AppConfig); err != nil {
-		logger.L.Error("share rename file failed", "err", err, "source", req.Source, "newName", req.NewName)
-		httpx.Err(c, http.StatusInternalServerError, "failed to rename file")
-		return
-	}
-
 	httpx.Msg(c, http.StatusOK, "File renamed successfully")
 }
 
-// ShareFileCopy copies files within a shared path (requires modify authority).
-// @Summary      Copy Files in Share
-// @Tags         Share Files
-// @Accept       json
-// @Produce      json
-// @Security     ShareAuth
-// @Param        body  body      service.CopyReq  true  "Copy request"
-// @Success      200   {object}  map[string]interface{}
-// @Router       /api/share/file/copy [post]
+// ShareFileCopy copies files within a shared path.
 func ShareFileCopy(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 
-	var req service.CopyReq
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var payload struct {
+		Sources []string `json:"sources"`
+		DestDir string   `json:"destDir"`
+		OpID    string   `json:"opId"`
+	}
+	if err := c.ShouldBindJSON(&payload); err != nil || len(payload.Sources) == 0 {
 		httpx.Err(c, http.StatusBadRequest, "Invalid request")
 		return
 	}
-
-	var safeSources []string
-	for _, p := range req.Sources {
-		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), p)
-		if !safe {
-			httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
-			return
-		}
-		safeSources = append(safeSources, targetPath)
-	}
-	req.Sources = safeSources
-
-	destPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), req.DestDir)
-	if !safe {
-		httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+	req := service.CopyReq{Sources: payload.Sources, DestDir: payload.DestDir, OpID: payload.OpID}
+	if err := service.ShareCopyFiles(req, config.AppConfig, scope, c.GetString("request_id"), "share:"+c.GetString("share_id")); err != nil {
+		service.RespondSharePathError(c, err)
 		return
 	}
-	req.DestDir = destPath
-
-	if err := service.ShareCopyFiles(req, config.AppConfig, c.GetString("request_id"), "share:"+c.GetString("share_id")); err != nil {
-		logger.L.Error("share copy files failed", "err", err)
-		httpx.Err(c, http.StatusBadRequest, "failed to copy files")
-		return
-	}
-
 	httpx.Msg(c, http.StatusOK, "Files copied successfully")
 }
 
-// ShareFileMove moves files within a shared path (requires modify authority).
-// @Summary      Move Files in Share
-// @Tags         Share Files
-// @Accept       json
-// @Produce      json
-// @Security     ShareAuth
-// @Param        body  body      service.MoveReq  true  "Move request"
-// @Success      200   {object}  map[string]interface{}
-// @Router       /api/share/file/move [post]
+// ShareFileMove moves files within a shared path.
 func ShareFileMove(c *gin.Context) {
-	authorizedPath, _ := c.Get("authorized_path")
+	scope, ok := shareFileScope(c)
+	if !ok {
+		return
+	}
 
-	var req service.MoveReq
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var payload struct {
+		Sources []string `json:"sources"`
+		DestDir string   `json:"destDir"`
+		OpID    string   `json:"opId"`
+	}
+	if err := c.ShouldBindJSON(&payload); err != nil || len(payload.Sources) == 0 {
 		httpx.Err(c, http.StatusBadRequest, "Invalid request")
 		return
 	}
-
-	var safeSources []string
-	for _, p := range req.Sources {
-		targetPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), p)
-		if !safe {
-			httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
-			return
-		}
-		safeSources = append(safeSources, targetPath)
-	}
-	req.Sources = safeSources
-
-	destPath, safe := ensureWithinAuthorizedPath(authorizedPath.(string), req.DestDir)
-	if !safe {
-		httpx.Err(c, http.StatusForbidden, "Path traversal detected or unauthorized path")
+	req := service.MoveReq{Sources: payload.Sources, DestDir: payload.DestDir, OpID: payload.OpID}
+	if err := service.ShareMoveFiles(req, config.AppConfig, scope, c.GetString("request_id"), "share:"+c.GetString("share_id")); err != nil {
+		service.RespondSharePathError(c, err)
 		return
 	}
-	req.DestDir = destPath
-
-	if err := service.ShareMoveFiles(req, config.AppConfig, c.GetString("request_id"), "share:"+c.GetString("share_id")); err != nil {
-		logger.L.Error("share move files failed", "err", err)
-		httpx.Err(c, http.StatusBadRequest, "failed to move files")
-		return
-	}
-
 	httpx.Msg(c, http.StatusOK, "Files moved successfully")
 }

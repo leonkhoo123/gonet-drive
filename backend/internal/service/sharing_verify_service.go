@@ -92,8 +92,11 @@ func (s *SharingService) VerifySharePINEndpoint(c *gin.Context) {
 	util.SetShareJwt(c, config.AppConfig, tokenString, int(tokenDuration.Seconds()), req.ID)
 
 	httpx.OK(c, http.StatusOK, gin.H{
-		"message":   "Verification successful",
-		"authority": share.Authority,
+		"message":         "Verification successful",
+		"authority":       share.Authority,
+		"authorized_path": share.Path,
+		"path":            share.Path,
+		"is_recycle_bin":  isVirtualRecycleBinPath(share.Path),
 	})
 }
 
@@ -146,8 +149,17 @@ func (s *SharingService) CheckSharePermissionEndpoint(c *gin.Context) {
 		return
 	}
 
+	currentClaims, err := middleware.EffectiveShareClaims(claims, share)
+	if err != nil {
+		httpx.Err(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
 	httpx.OK(c, http.StatusOK, gin.H{
-		"message":   "Permission verified",
-		"authority": claims.Authority,
+		"message":         "Permission verified",
+		"authority":       currentClaims.Authority,
+		"authorized_path": currentClaims.AuthorizedPath,
+		"path":            currentClaims.AuthorizedPath,
+		"is_recycle_bin":  isVirtualRecycleBinPath(currentClaims.AuthorizedPath),
 	})
 }

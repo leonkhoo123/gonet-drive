@@ -14,7 +14,6 @@ import (
 	"go-file-server/internal/httpx"
 	"go-file-server/internal/logger"
 	"go-file-server/internal/model"
-	"go-file-server/internal/state"
 	"go-file-server/internal/util"
 
 	authgin "github.com/leonkhoo123/gonet-auth/adapters/gin"
@@ -228,9 +227,6 @@ func (s *SharingService) ToggleShareBlockedEndpoint(c *gin.Context) {
 		return
 	}
 
-	// Invalidate cache so ShareAuthMiddleware picks up the new blocked status immediately
-	state.InvalidateShareStatus(id)
-
 	httpx.OK(c, http.StatusOK, gin.H{"message": "Status updated", "blocked": newBlocked})
 }
 
@@ -265,9 +261,6 @@ func (s *SharingService) DeleteShareEndpoint(c *gin.Context) {
 		httpx.Err(c, http.StatusNotFound, "Share link not found or already deleted")
 		return
 	}
-
-	// Invalidate cache so ShareAuthMiddleware blocks access immediately
-	state.InvalidateShareStatus(id)
 
 	httpx.Msg(c, http.StatusOK, "Share link deleted")
 }

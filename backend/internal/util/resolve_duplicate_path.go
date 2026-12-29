@@ -11,7 +11,7 @@ import (
 
 // ResolveDuplicatePath adds a numeric suffix to a filename if it already exists in the given directory.
 func ResolveDuplicatePath(dir, filename string) (string, error) {
-	if strings.Contains(dir, "..") || strings.Contains(filename, "..") {
+	if HasTraversalComponent(dir) || HasTraversalComponent(filename) {
 		return "", fmt.Errorf("invalid path")
 	}
 	dest := filepath.Join(dir, filepath.Base(filepath.Clean(filename)))
@@ -33,7 +33,7 @@ func ResolveDuplicatePath(dir, filename string) (string, error) {
 
 // GetUniqueDestPath generates a unique destination path by adding (1), (2), etc. if file exists
 func GetUniqueDestPath(destPath string) (string, error) {
-	if strings.Contains(destPath, "..") {
+	if HasTraversalComponent(destPath) {
 		return "", fmt.Errorf("invalid path")
 	}
 	destPath = filepath.Clean(destPath)

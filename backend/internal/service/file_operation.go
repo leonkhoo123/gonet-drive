@@ -206,6 +206,9 @@ func CancelOperation(req CancelReq, username string) error {
 }
 
 func CopyFiles(req CopyReq, cfg *config.CloudConfig, requestID string, username string) error {
+	if err := ValidateOwnerRecycleBinPaths(cfg, append(append([]string(nil), req.Sources...), req.DestDir)); err != nil {
+		return err
+	}
 	logger.L.Debug("copy files requested", "opId", req.OpID, "sources", req.Sources, "destDir", req.DestDir)
 
 	opID := req.OpID
@@ -274,6 +277,9 @@ func CopyFiles(req CopyReq, cfg *config.CloudConfig, requestID string, username 
 }
 
 func MoveFiles(req MoveReq, cfg *config.CloudConfig, requestID string, username string) error {
+	if err := ValidateOwnerRecycleBinPaths(cfg, append(append([]string(nil), req.Sources...), req.DestDir)); err != nil {
+		return err
+	}
 	logger.L.Debug("move files requested", "opId", req.OpID, "sources", req.Sources, "destDir", req.DestDir)
 
 	opID := req.OpID
@@ -324,6 +330,9 @@ func MoveFiles(req MoveReq, cfg *config.CloudConfig, requestID string, username 
 }
 
 func DeleteFiles(req DeleteReq, cfg *config.CloudConfig, requestID string, username string) error {
+	if err := ValidateOwnerRecycleBinPaths(cfg, req.Sources); err != nil {
+		return err
+	}
 	logger.L.Debug("delete files requested", "opId", req.OpID, "sources", req.Sources)
 
 	opID := req.OpID
@@ -434,6 +443,9 @@ func DeletePermanentFiles(req DeleteReq, cfg *config.CloudConfig, requestID stri
 }
 
 func RenameFile(req RenameReq, cfg *config.CloudConfig) error {
+	if err := ValidateOwnerRecycleBinPaths(cfg, []string{req.Source}); err != nil {
+		return err
+	}
 	logger.L.Debug("rename file requested", "opId", req.OpID, "source", req.Source, "newName", req.NewName)
 
 	safeSource, err := util.SanitizeRepoPath(cfg.Server.FileRoot, req.Source)
@@ -458,6 +470,9 @@ func RenameFile(req RenameReq, cfg *config.CloudConfig) error {
 }
 
 func CreateFolder(req CreateFolderReq, cfg *config.CloudConfig) error {
+	if err := ValidateOwnerRecycleBinPaths(cfg, []string{req.Dir}); err != nil {
+		return err
+	}
 	logger.L.Debug("create folder requested", "opId", req.OpID, "dir", req.Dir, "folderName", req.FolderName)
 
 	safeDir, err := util.SanitizeRepoPath(cfg.Server.FileRoot, req.Dir)
@@ -470,8 +485,8 @@ func CreateFolder(req CreateFolderReq, cfg *config.CloudConfig) error {
 		return err
 	}
 
-	newFolderPath := filepath.Clean(filepath.Join(safeDir, safeFolderName))
-	if strings.Contains(newFolderPath, "..") {
+	newFolderPath := filepath.Join(safeDir, safeFolderName)
+	if !isPathWithinRoot(safeDir, newFolderPath) {
 		return fmt.Errorf("invalid path")
 	}
 

@@ -38,6 +38,9 @@ var videoThumbnailGroup singleflight.Group
 // @Router       /api/user/video/play/file/{filepath} [get]
 func ServeVideo(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)
@@ -200,6 +203,9 @@ func parseRangeHeader(header string, size int64) (start, end int64, ok bool) {
 // @Router       /api/user/video/thumbnail/file/{filepath} [get]
 func ServeVideoThumbnail(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)

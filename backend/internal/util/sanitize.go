@@ -3,6 +3,7 @@ package util
 import (
 	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -36,7 +37,93 @@ func containsNullByte(s string) bool {
 // for the given repository root. Physically it lives inside the cloud reserve
 // directory; clients still address it as RecycleBinVirtualPath.
 func RecycleBinPath(repoRoot string) string {
-	return filepath.Join(repoRoot, CloudReserveDirName, CloudDeleteDirName)
+	absRepoRoot, err := CanonicalRepoRoot(repoRoot)
+	if err != nil {
+		absRepoRoot = repoRoot
+	}
+	return filepath.Join(absRepoRoot, CloudReserveDirName, CloudDeleteDirName)
+}
+
+// CanonicalRepoRoot returns a cleaned absolute repository root. All path
+// containment checks must use this absolute root before resolving symlinks so
+// relative WORK_DIR values behave identically to absolute ones.
+func CanonicalRepoRoot(repoRoot string) (string, error) {
+	absRepoRoot, err := filepath.Abs(repoRoot)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve absolute path for repo root: %w", err)
+	}
+	return filepath.Clean(absRepoRoot), nil
+}
+
+// RealRepoRoot returns the absolute repository root with symbolic links
+// resolved. The directory must exist.
+func RealRepoRoot(repoRoot string) (string, error) {
+	absRepoRoot, err := CanonicalRepoRoot(repoRoot)
+	if err != nil {
+		return "", err
+	}
+	realRepoRoot, err := filepath.EvalSymlinks(absRepoRoot)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(realRepoRoot), nil
+}
+
+// ValidateRepoPath validates a client-supplied path after URL/query decoding.
+// Traversal is checked per component, rather than by searching for a substring,
+// so legitimate names such as "my..file.txt" remain valid. The reserve
+// namespace is always forbidden; the virtual recycle-bin alias is handled by
+// SanitizeRepoPath and the higher-level authorization policy.
+func ValidateRepoPath(repoPath string) error {
+	if containsNullByte(repoPath) {
+		return fmt.Errorf("path contains a null byte")
+	}
+	if HasTraversalComponent(repoPath) {
+		return fmt.Errorf("path contains a traversal component ('.' or '..'): %s", repoPath)
+	}
+	if containsCloudReserveComponent(repoPath) {
+		return fmt.Errorf("access to %s is forbidden: %s", CloudReserveDirName, repoPath)
+	}
+	return nil
+}
+
+// HasTraversalComponent reports whether a decoded filesystem path contains a
+// "." or ".." component. It deliberately does not reject filenames that merely
+// contain two consecutive dots, such as "my..file.txt".
+func HasTraversalComponent(repoPath string) bool {
+	for _, component := range strings.FieldsFunc(repoPath, func(r rune) bool {
+		return r == '/' || r == '\\'
+	}) {
+		if component == "." || component == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeRepoClientPath converts a stored share path to the absolute,
+// slash-separated client form used by repository APIs. Empty paths and "." are
+// the repository root.
+func NormalizeRepoClientPath(repoPath string) (string, error) {
+	if repoPath == "" || repoPath == "." {
+		return "/", nil
+	}
+	if err := ValidateRepoPath(repoPath); err != nil {
+		return "", err
+	}
+	repoPath = filepath.ToSlash(repoPath)
+	repoPath = "/" + strings.TrimLeft(repoPath, "/")
+	return path.Clean(repoPath), nil
+}
+
+// ClientPathWithinRoot reports whether target is root itself or a descendant of
+// root. Both paths use the normalized client form returned by
+// NormalizeRepoClientPath.
+func ClientPathWithinRoot(root, target string) bool {
+	if root == "/" {
+		return strings.HasPrefix(target, "/")
+	}
+	return target == root || strings.HasPrefix(target, root+"/")
 }
 
 // ToPhysicalPath maps a client-facing repository path to its on-disk location.
@@ -94,33 +181,17 @@ func containsCloudReserveComponent(relPath string) bool {
 //   - An error if any path is invalid or falls outside the repository root.
 func SanitizeRepoPaths(repoRoot string, paths []string) ([]string, error) {
 	sanitizedPaths := make([]string, 0, len(paths))
-	absRepoRoot, err := filepath.Abs(repoRoot)
+	absRepoRoot, err := CanonicalRepoRoot(repoRoot)
 	if err != nil {
-		return nil, fmt.Errorf("failed to resolve absolute path for repo root: %w", err)
+		return nil, err
 	}
 
 	for _, p := range paths {
-		if containsNullByte(p) {
-			return nil, fmt.Errorf("path contains a null byte")
-		}
-		if strings.Contains(p, "..") {
-			return nil, fmt.Errorf("path contains '..', which is not allowed: %s", p)
-		}
-		if containsCloudReserveComponent(p) {
-			return nil, fmt.Errorf("access to %s is forbidden: %s", CloudReserveDirName, p)
-		}
-		p = ToPhysicalPath(p)
-		absPath, err := filepath.Abs(filepath.Join(absRepoRoot, p))
+		sanitizedPath, err := SanitizeRepoPath(absRepoRoot, p)
 		if err != nil {
-			return nil, fmt.Errorf("failed to resolve absolute path for '%s': %w", p, err)
+			return nil, err
 		}
-
-		rel, err := filepath.Rel(absRepoRoot, absPath)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			return nil, fmt.Errorf("path is outside the allowed directory: %s", p)
-		}
-
-		sanitizedPaths = append(sanitizedPaths, absPath)
+		sanitizedPaths = append(sanitizedPaths, sanitizedPath)
 	}
 
 	return sanitizedPaths, nil
@@ -139,33 +210,34 @@ func SanitizeRepoPaths(repoRoot string, paths []string) ([]string, error) {
 // Returns:
 //   - The sanitized, absolute path.
 //   - An error if the path is invalid or falls outside the repository root.
-func SanitizeRepoPath(repoRoot string, path string) (string, error) {
-	if containsNullByte(path) {
-		return "", fmt.Errorf("path contains a null byte")
+func SanitizeRepoPath(repoRoot string, repoPath string) (string, error) {
+	if err := ValidateRepoPath(repoPath); err != nil {
+		return "", err
 	}
-	if strings.Contains(path, "..") {
-		return "", fmt.Errorf("path contains '..', which is not allowed: %s", path)
-	}
-	if containsCloudReserveComponent(path) {
-		return "", fmt.Errorf("access to %s is forbidden: %s", CloudReserveDirName, path)
-	}
-	path = ToPhysicalPath(path)
-	absRepoRoot, err := filepath.Abs(repoRoot)
+	absRepoRoot, err := CanonicalRepoRoot(repoRoot)
 	if err != nil {
-		return "", fmt.Errorf("failed to resolve absolute path for repo root: %w", err)
+		return "", err
+	}
+	repoPath = ToPhysicalPath(repoPath)
+
+	absPath, err := filepath.Abs(filepath.Join(absRepoRoot, repoPath))
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve absolute path for '%s': %w", repoPath, err)
 	}
 
-	absPath, err := filepath.Abs(filepath.Join(absRepoRoot, path))
-	if err != nil {
-		return "", fmt.Errorf("failed to resolve absolute path for '%s': %w", path, err)
-	}
-
-	rel, err := filepath.Rel(absRepoRoot, absPath)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("path is outside the allowed directory: %s", path)
+	if !isRelativePathWithinRoot(absRepoRoot, absPath) {
+		return "", fmt.Errorf("path is outside the allowed directory: %s", repoPath)
 	}
 
 	return absPath, nil
+}
+
+func isRelativePathWithinRoot(root, target string) bool {
+	rel, err := filepath.Rel(root, target)
+	if err != nil || filepath.IsAbs(rel) || rel == ".." {
+		return false
+	}
+	return !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // SanitizeRepoPathResolved is like SanitizeRepoPath but additionally resolves
@@ -177,17 +249,19 @@ func SanitizeRepoPath(repoRoot string, path string) (string, error) {
 //
 // The path must exist; a non-existent target returns an error wrapping
 // os.ErrNotExist so callers can map it to a 404 response.
-func SanitizeRepoPathResolved(repoRoot string, path string) (string, error) {
-	absPath, err := SanitizeRepoPath(repoRoot, path)
+func SanitizeRepoPathResolved(repoRoot string, repoPath string) (string, error) {
+	absPath, err := SanitizeRepoPath(repoRoot, repoPath)
 	if err != nil {
 		return "", err
 	}
 
-	absRepoRoot, err := filepath.Abs(repoRoot)
+	absRepoRoot, err := CanonicalRepoRoot(repoRoot)
 	if err != nil {
-		return "", fmt.Errorf("failed to resolve absolute path for repo root: %w", err)
+		return "", err
 	}
 
+	// EvalSymlinks returns a relative path for a relative input. Always resolve
+	// the absolute root first so containment comparisons use the same form.
 	realRoot, err := filepath.EvalSymlinks(absRepoRoot)
 	if err != nil {
 		return "", err
@@ -200,16 +274,16 @@ func SanitizeRepoPathResolved(repoRoot string, path string) (string, error) {
 	rel, err := filepath.Rel(realRoot, realTarget)
 	if err != nil || rel == ".." || filepath.IsAbs(rel) ||
 		strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("%w: %s", ErrPathOutsideRoot, path)
+		return "", fmt.Errorf("%w: %s", ErrPathOutsideRoot, repoPath)
 	}
 
 	// A symlink must not be able to reach the internal reserve namespace, except
 	// through the intended recycle-bin alias (".cloud_reserve/.cloud_delete").
 	if containsCloudReserveComponent("/"+filepath.ToSlash(rel)) && !isRecycleBinRel(rel) {
-		return "", fmt.Errorf("%w: %s", ErrPathOutsideRoot, path)
+		return "", fmt.Errorf("%w: %s", ErrPathOutsideRoot, repoPath)
 	}
 
-	return realTarget, nil
+	return filepath.Clean(realTarget), nil
 }
 
 // isRecycleBinRel reports whether rel (relative to the repo root) is the
@@ -226,6 +300,9 @@ func SanitizeFilename(name string) (string, error) {
 	if name == "" {
 		return "", fmt.Errorf("filename cannot be empty")
 	}
+	if containsNullByte(name) {
+		return "", fmt.Errorf("filename contains a null byte")
+	}
 
 	baseName := filepath.Base(name)
 	if baseName == "." || baseName == ".." || baseName == "/" || baseName == "\\" {
@@ -240,15 +317,15 @@ func SanitizeFilename(name string) (string, error) {
 }
 
 // IsSafePathComponent checks if a given string is safe to be used as a single path component (like a directory or file name).
-// It prevents path traversal by rejecting paths containing directory separators, ".." sequences, or absolute paths.
+// It prevents path traversal by rejecting paths containing directory separators or absolute paths.
 func IsSafePathComponent(name string) bool {
-	if name == "" || name == "." || name == ".." {
+	if name == "" || name == "." || name == ".." || containsNullByte(name) {
 		return false
 	}
 	if filepath.IsAbs(name) {
 		return false
 	}
-	if strings.Contains(name, "/") || strings.Contains(name, "\\") || strings.Contains(name, "..") {
+	if strings.Contains(name, "/") || strings.Contains(name, "\\") {
 		return false
 	}
 	return true

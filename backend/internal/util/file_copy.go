@@ -29,11 +29,11 @@ import (
 //	destDir := "/path/to/destination"
 //	err := CopyFiles(tracker, sources, destDir)
 func CopyFiles(tracker *ProgressTracker, sources []string, destDir string, opID string, isSameDir bool, onSizeCalculated func(int64) error) error {
-	if strings.Contains(destDir, "..") {
+	if HasTraversalComponent(destDir) {
 		return fmt.Errorf("invalid destination directory")
 	}
 	for _, source := range sources {
-		if strings.Contains(source, "..") {
+		if HasTraversalComponent(source) {
 			return fmt.Errorf("invalid source path")
 		}
 	}
@@ -198,7 +198,7 @@ func calculateSize(path string, tracker *ProgressTracker) error {
 // copyFile copies a single file from src to dst with progress tracking
 // dst should already be a unique path (use GetUniqueDestPath if needed)
 func copyFile(src, dst string, tracker *ProgressTracker, opID string) error {
-	if strings.Contains(src, "..") || strings.Contains(dst, "..") {
+	if HasTraversalComponent(src) || HasTraversalComponent(dst) {
 		return fmt.Errorf("invalid path")
 	}
 	src = filepath.Clean(src)
@@ -260,7 +260,7 @@ func copyFile(src, dst string, tracker *ProgressTracker, opID string) error {
 // copyDir recursively copies a directory from src to dst with progress tracking
 // Merges with existing destination directory if it exists
 func copyDir(src, dst string, tracker *ProgressTracker, opID string) error {
-	if strings.Contains(src, "..") || strings.Contains(dst, "..") {
+	if HasTraversalComponent(src) || HasTraversalComponent(dst) {
 		return fmt.Errorf("invalid path")
 	}
 	src = filepath.Clean(src)

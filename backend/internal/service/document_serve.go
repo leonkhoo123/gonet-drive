@@ -26,6 +26,9 @@ import (
 // @Router       /api/user/document/read/file/{filepath} [get]
 func ServeDocument(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 
 	// Resolve symlinks and confirm the real target is still inside the repo
 	// root, so a symlink inside WORK_DIR cannot expose files outside it.

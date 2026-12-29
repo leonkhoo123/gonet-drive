@@ -35,6 +35,22 @@ func TestCreateFolder_Success(t *testing.T) {
 	assert.True(t, info.IsDir())
 }
 
+func TestCreateFolder_ConsecutiveDotsInName(t *testing.T) {
+	router, cfg, db := setupFileRouter(t)
+	testutil.CreateTestUser(t, db, "fileuser", "pass123", "user")
+	accessCookie := testutil.LoginAndGetCookie(t, router, "fileuser", "pass123")
+
+	rec := testutil.MakeAuthRequestJSON(t, router, http.MethodPost,
+		"/api/user/files/create-folder",
+		map[string]interface{}{"dir": "/", "folderName": "foo..bar"},
+		accessCookie)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	info, err := os.Stat(filepath.Join(cfg.Server.FileRoot, "foo..bar"))
+	require.NoError(t, err)
+	assert.True(t, info.IsDir())
+}
+
 func TestCreateFolder_AlreadyExists(t *testing.T) {
 	router, cfg, db := setupFileRouter(t)
 	testutil.CreateTestUser(t, db, "fileuser", "pass123", "user")

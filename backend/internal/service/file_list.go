@@ -3,7 +3,6 @@ package service
 import (
 	"crypto/md5"
 	"encoding/hex"
-	"fmt"
 	"go-file-server/internal/config"
 	"go-file-server/internal/httpx"
 	"go-file-server/internal/storage"
@@ -36,12 +35,21 @@ import (
 // @Router       /api/user/files/file-list [get]
 func FileList(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Query("path") // e.g. /, /videos, /videos/travel/2024
-	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
+	absRepoRoot, err := util.CanonicalRepoRoot(cfg.Server.FileRoot)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}
-	cleanPath, _ := filepath.Rel(cfg.Server.FileRoot, fullPath)
+	fullPath, err := util.SanitizeRepoPath(absRepoRoot, relPath)
+	if err != nil {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+	cleanPath, err := filepath.Rel(absRepoRoot, fullPath)
+	if err != nil {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
 	if cleanPath == "." {
 		cleanPath = "/"
 	} else {
@@ -90,6 +98,13 @@ func FileList(c *gin.Context, cfg *config.CloudConfig) {
 		}
 	}
 
+	allowRecycleBin := isVirtualRecycleBinPath(cleanPath)
+	fullPath, allowedRoot, err := resolveListDirectory(cfg.Server.FileRoot, cleanPath, "/", allowRecycleBin)
+	if err != nil {
+		abortFileListPathError(c, err)
+		return
+	}
+
 	entries, err := os.ReadDir(fullPath)
 	isSingleFile := false
 	if err != nil {
@@ -103,24 +118,25 @@ func FileList(c *gin.Context, cfg *config.CloudConfig) {
 		}
 	}
 
-	var result []gin.H
+	var result []FileListItem
 	var fileCount, folderCount int
 
 	for _, e := range entries {
-		if e.Name() == ".cloud_reserve" || e.Name() == ".cloud_delete" {
-			continue
-		}
-		if !showHidden && strings.HasPrefix(e.Name(), ".") {
+		if !isVisibleFileListEntry(e.Name(), showHidden) {
 			continue
 		}
 
+		info, infoErr := e.Info()
+		if infoErr != nil || info == nil {
+			// The entry may have vanished or become un-stat-able after ReadDir.
+			// Omit it instead of panicking or failing the entire directory.
+			continue
+		}
 		if e.IsDir() {
 			folderCount++
 		} else {
 			fileCount++
 		}
-
-		info, _ := e.Info()
 		url := ""
 		mediaType := ""
 
@@ -135,61 +151,50 @@ func FileList(c *gin.Context, cfg *config.CloudConfig) {
 			}
 		}
 
+		baseURL := cfg.Server.Hostname
+		if baseURL == "" {
+			baseURL = util.GetBaseURL(c.Request)
+		}
 		if isVideoFile(info.Name()) {
-			baseURL := cfg.Server.Hostname
-			if baseURL == "" {
-				baseURL = util.GetBaseURL(c.Request)
-			}
-			url = fmt.Sprintf("%s/api/user/video/play/file%s", baseURL, itemPath)
+			url = buildMediaURL(baseURL, "/api/user/video/play/file", itemPath, "")
 			mediaType = "video"
 		} else if isPhotoFile(info.Name()) {
-			baseURL := cfg.Server.Hostname
-			if baseURL == "" {
-				baseURL = util.GetBaseURL(c.Request)
-			}
-			url = fmt.Sprintf("%s/api/user/photo/play/file%s", baseURL, itemPath)
+			url = buildMediaURL(baseURL, "/api/user/photo/play/file", itemPath, "")
 			mediaType = "photo"
 		} else if isMusicFile(info.Name()) {
-			baseURL := cfg.Server.Hostname
-			if baseURL == "" {
-				baseURL = util.GetBaseURL(c.Request)
-			}
-			url = fmt.Sprintf("%s/api/user/music/play/file%s", baseURL, itemPath)
+			url = buildMediaURL(baseURL, "/api/user/music/play/file", itemPath, "")
 			mediaType = "music"
 		} else if isPdfFile(info.Name()) {
-			baseURL := cfg.Server.Hostname
-			if baseURL == "" {
-				baseURL = util.GetBaseURL(c.Request)
-			}
-			url = fmt.Sprintf("%s/api/user/document/read/file%s", baseURL, itemPath)
+			url = buildMediaURL(baseURL, "/api/user/document/read/file", itemPath, "")
 			mediaType = "pdf"
 		} else if isTextFile(info.Name()) {
-			baseURL := cfg.Server.Hostname
-			if baseURL == "" {
-				baseURL = util.GetBaseURL(c.Request)
-			}
-			url = fmt.Sprintf("%s/api/user/document/read/file%s", baseURL, itemPath)
+			url = buildMediaURL(baseURL, "/api/user/document/read/file", itemPath, "")
 			mediaType = "text_documents"
 		}
 
-		result = append(result, gin.H{
-			"name":       e.Name(),
-			"type":       map[bool]string{true: "dir", false: "file"}[e.IsDir()],
-			"size":       info.Size(),
-			"modified":   info.ModTime(),
-			"url":        url,
-			"media_type": mediaType,
-			"path":       itemPath,
-			"isShared":   sharedPaths[itemPath],
-		})
+		isShared := sharedPaths[itemPath]
+		item := FileListItem{
+			Name:      e.Name(),
+			Type:      map[bool]string{true: "dir", false: "file"}[e.IsDir()],
+			Size:      info.Size(),
+			Modified:  info.ModTime(),
+			URL:       url,
+			MediaType: mediaType,
+			Path:      itemPath,
+			IsShared:  &isShared,
+		}
+		if e.IsDir() {
+			item.ItemCount = directoryItemCount(cfg.Server.FileRoot, allowedRoot, filepath.Join(fullPath, e.Name()), showHidden, allowRecycleBin)
+		}
+		result = append(result, item)
 	}
 
 	sortMethod := ""
 	ordering := "asc"
 	// --- Sorting ---
 	sort.Slice(result, func(i, j int) bool {
-		isDirI := result[i]["type"].(string) == "dir"
-		isDirJ := result[j]["type"].(string) == "dir"
+		isDirI := result[i].Type == "dir"
+		isDirJ := result[j].Type == "dir"
 
 		// --- Always show folders first ---
 		if isDirI != isDirJ {
@@ -201,19 +206,19 @@ func FileList(c *gin.Context, cfg *config.CloudConfig) {
 		case "size":
 			// Only compare size if both are files
 			if !isDirI && !isDirJ {
-				less = result[i]["size"].(int64) < result[j]["size"].(int64)
+				less = result[i].Size < result[j].Size
 			} else {
 				// Folders: sort by name
-				less = strings.ToLower(result[i]["name"].(string)) < strings.ToLower(result[j]["name"].(string))
+				less = strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name)
 			}
 			sortMethod = "size"
 
 		case "modified":
-			less = result[i]["modified"].(time.Time).Before(result[j]["modified"].(time.Time))
+			less = result[i].Modified.Before(result[j].Modified)
 			sortMethod = "modified"
 
 		default: // name
-			less = strings.ToLower(result[i]["name"].(string)) < strings.ToLower(result[j]["name"].(string))
+			less = strings.ToLower(result[i].Name) < strings.ToLower(result[j].Name)
 			sortMethod = "name"
 		}
 
@@ -229,9 +234,8 @@ func FileList(c *gin.Context, cfg *config.CloudConfig) {
 		videoHashes := make([]string, 0)
 		hashToIdx := make(map[string]int)
 		for i, item := range result {
-			if mt, _ := item["media_type"].(string); mt == "video" {
-				p, _ := item["path"].(string)
-				h := md5.Sum([]byte(p))
+			if item.MediaType == "video" {
+				h := md5.Sum([]byte(item.Path))
 				hs := hex.EncodeToString(h[:])
 				videoHashes = append(videoHashes, hs)
 				hashToIdx[hs] = i
@@ -242,7 +246,7 @@ func FileList(c *gin.Context, cfg *config.CloudConfig) {
 			if err == nil {
 				for h, idx := range hashToIdx {
 					if corruptSet[h] {
-						result[idx]["integrity_status"] = "corrupt"
+						result[idx].IntegrityStatus = "corrupt"
 					}
 				}
 			}
@@ -263,6 +267,7 @@ func FileList(c *gin.Context, cfg *config.CloudConfig) {
 		"folder_count":   folderCount,
 		"count":          len(result),
 		"is_single_file": isSingleFile,
+		"is_recycle_bin": allowRecycleBin,
 		"storage": gin.H{
 			"used":  storage.GetUsage(),
 			"limit": limit,

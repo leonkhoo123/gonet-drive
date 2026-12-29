@@ -72,6 +72,10 @@ func VideoRenameDone(c *gin.Context, cfg *config.CloudConfig) {
 
 	opID, err := StartVideoRenameDone(req, cfg, requestID, username)
 	if err != nil {
+		if errors.Is(err, ErrRecycleBinForbidden) {
+			httpx.Err(c, http.StatusForbidden, "Recycle bin operation is not allowed")
+			return
+		}
 		logger.L.Error("video rename-done failed to start", "err", err, "path", req.Path)
 		httpx.Err(c, http.StatusBadRequest, err.Error())
 		return
@@ -87,6 +91,9 @@ func VideoRenameDone(c *gin.Context, cfg *config.CloudConfig) {
 // its browse folder into .cloud_reserve/temp, and enqueues the async processing
 // job. It returns the operation id the client can use to track progress.
 func StartVideoRenameDone(req VideoRenameDoneReq, cfg *config.CloudConfig, requestID, username string) (string, error) {
+	if err := ValidateOwnerRecycleBinPaths(cfg, []string{req.Path}); err != nil {
+		return "", err
+	}
 	srcPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, req.Path)
 	if err != nil {
 		return "", fmt.Errorf("access forbidden: %w", err)

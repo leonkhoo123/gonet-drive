@@ -19,10 +19,14 @@ const uploadCompletionFile = ".completed.json"
 
 // uploadCompletion records a finished merge so it can be replayed.
 type uploadCompletion struct {
-	VirtualPath  string    `json:"virtual_path"`  // path returned to the client
-	PhysicalPath string    `json:"physical_path"` // path on disk, for existence checks
-	Size         int64     `json:"size"`
-	CompletedAt  time.Time `json:"completed_at"`
+	VirtualPath    string    `json:"virtual_path"`  // path returned to the client
+	PhysicalPath   string    `json:"physical_path"` // path on disk, for existence checks
+	Size           int64     `json:"size"`
+	CompletedAt    time.Time `json:"completed_at"`
+	ShareID        string    `json:"share_id,omitempty"`
+	AuthorizedPath string    `json:"authorized_path,omitempty"`
+	Destination    string    `json:"destination,omitempty"`
+	Filename       string    `json:"filename,omitempty"`
 }
 
 // uploadTempDir returns the per-upload scratch directory for an identifier.

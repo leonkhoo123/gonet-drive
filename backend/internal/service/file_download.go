@@ -37,6 +37,10 @@ func DownloadFiles(c *gin.Context, cfg *config.CloudConfig) {
 		httpx.Err(c, http.StatusBadRequest, "no sources provided")
 		return
 	}
+	if err := ValidateOwnerRecycleBinPaths(cfg, sources); err != nil {
+		httpx.Err(c, http.StatusForbidden, "Download is not allowed inside the recycle bin")
+		return
+	}
 
 	baseDir := cfg.Server.FileRoot
 

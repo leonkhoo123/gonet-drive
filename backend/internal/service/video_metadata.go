@@ -36,6 +36,9 @@ type videoEventsResponse struct {
 // @Router       /api/user/video/metadata/file/{filepath} [get]
 func GetVideoMetadata(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)

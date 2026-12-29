@@ -42,8 +42,13 @@ func setupShareVerifyRouter(t *testing.T) (*gin.Engine, *service.SharingService,
 // Returns the share and the raw PIN.
 func createShareDirect(t *testing.T, repo repository.SharingRepository, id, path, authority, rawPin string, blocked bool, expiresAt time.Time) (*model.SharingInfo, string) {
 	t.Helper()
+	return createShareDirectWithCost(t, repo, id, path, authority, rawPin, blocked, expiresAt, 12)
+}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(rawPin), 12)
+func createShareDirectWithCost(t *testing.T, repo repository.SharingRepository, id, path, authority, rawPin string, blocked bool, expiresAt time.Time, cost int) (*model.SharingInfo, string) {
+	t.Helper()
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(rawPin), cost)
 	require.NoError(t, err)
 
 	share := &model.SharingInfo{
@@ -163,7 +168,7 @@ func TestVerifySharePIN_NotFound(t *testing.T) {
 func TestVerifySharePIN_RateLimit(t *testing.T) {
 	router, _, shareRepo, _ := setupShareVerifyRouter(t)
 
-	share, pin := createShareDirect(t, shareRepo, "share-ratelimit", "/shared/docs", "view", "123456", false, time.Now().Add(24*time.Hour))
+	share, pin := createShareDirectWithCost(t, shareRepo, "share-ratelimit", "/shared/docs", "view", "123456", false, time.Now().Add(24*time.Hour), bcrypt.MinCost)
 
 	body := map[string]string{
 		"id":  share.ID,
@@ -183,7 +188,7 @@ func TestVerifySharePIN_RateLimit(t *testing.T) {
 func TestVerifySharePIN_WrongPIN_RateLimit(t *testing.T) {
 	router, _, shareRepo, _ := setupShareVerifyRouter(t)
 
-	share, _ := createShareDirect(t, shareRepo, "share-wrong-ratelimit", "/shared/docs", "view", "999999", false, time.Now().Add(24*time.Hour))
+	share, _ := createShareDirectWithCost(t, shareRepo, "share-wrong-ratelimit", "/shared/docs", "view", "999999", false, time.Now().Add(24*time.Hour), bcrypt.MinCost)
 
 	wrongBody := map[string]string{
 		"id":  share.ID,

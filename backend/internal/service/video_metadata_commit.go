@@ -69,6 +69,10 @@ func VideoMetadataCommit(c *gin.Context, cfg *config.CloudConfig) {
 
 	opID, err := StartVideoMetadataCommit(req, cfg, requestID, username)
 	if err != nil {
+		if errors.Is(err, ErrRecycleBinForbidden) {
+			httpx.Err(c, http.StatusForbidden, "Recycle bin operation is not allowed")
+			return
+		}
 		logger.L.Error("video metadata commit failed to start", "err", err, "path", req.Path)
 		httpx.Err(c, http.StatusBadRequest, err.Error())
 		return
@@ -84,6 +88,9 @@ func VideoMetadataCommit(c *gin.Context, cfg *config.CloudConfig) {
 // does not move the file: unlike rename-done, highlight editing rewrites the
 // video in place at its existing path.
 func StartVideoMetadataCommit(req VideoMetadataCommitReq, cfg *config.CloudConfig, requestID, username string) (string, error) {
+	if err := ValidateOwnerRecycleBinPaths(cfg, []string{req.Path}); err != nil {
+		return "", err
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, req.Path)
 	if err != nil {
 		return "", fmt.Errorf("access forbidden: %w", err)

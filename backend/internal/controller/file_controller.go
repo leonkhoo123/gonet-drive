@@ -105,6 +105,10 @@ func copyFilesHandler(cfg *config.CloudConfig) gin.HandlerFunc {
 		requestID := c.GetString("request_id")
 		username := c.GetString(authgin.KeyUsername)
 		if err := service.CopyFiles(req, cfg, requestID, username); err != nil {
+			if errors.Is(err, service.ErrRecycleBinForbidden) {
+				httpx.Err(c, http.StatusForbidden, "Recycle bin operation is not allowed")
+				return
+			}
 			logger.L.Error("copy files failed", "err", err, "username", username)
 			httpx.Err(c, http.StatusBadRequest, "failed to start copy operation")
 			return
@@ -135,6 +139,10 @@ func moveFilesHandler(cfg *config.CloudConfig) gin.HandlerFunc {
 		requestID := c.GetString("request_id")
 		username := c.GetString(authgin.KeyUsername)
 		if err := service.MoveFiles(req, cfg, requestID, username); err != nil {
+			if errors.Is(err, service.ErrRecycleBinForbidden) {
+				httpx.Err(c, http.StatusForbidden, "Recycle bin operation is not allowed")
+				return
+			}
 			logger.L.Error("move files failed", "err", err, "username", username)
 			httpx.Err(c, http.StatusBadRequest, "failed to start move operation")
 			return
@@ -192,6 +200,10 @@ func deleteFilesHandler(cfg *config.CloudConfig) gin.HandlerFunc {
 		requestID := c.GetString("request_id")
 		username := c.GetString(authgin.KeyUsername)
 		if err := service.DeleteFiles(req, cfg, requestID, username); err != nil {
+			if errors.Is(err, service.ErrRecycleBinForbidden) {
+				httpx.Err(c, http.StatusForbidden, "Use permanent deletion inside the recycle bin")
+				return
+			}
 			logger.L.Error("delete files failed", "err", err, "username", username)
 			httpx.Err(c, http.StatusBadRequest, "failed to start delete operation")
 			return
@@ -250,6 +262,10 @@ func renameFileHandler(cfg *config.CloudConfig) gin.HandlerFunc {
 			return
 		}
 		if err := service.RenameFile(req, cfg); err != nil {
+			if errors.Is(err, service.ErrRecycleBinForbidden) {
+				httpx.Err(c, http.StatusForbidden, "Recycle bin operation is not allowed")
+				return
+			}
 			logger.L.Error("rename file failed", "err", err, "source", req.Source, "newName", req.NewName)
 			httpx.Err(c, http.StatusInternalServerError, "failed to rename file")
 			return
@@ -278,6 +294,10 @@ func createFolderHandler(cfg *config.CloudConfig) gin.HandlerFunc {
 			return
 		}
 		if err := service.CreateFolder(req, cfg); err != nil {
+			if errors.Is(err, service.ErrRecycleBinForbidden) {
+				httpx.Err(c, http.StatusForbidden, "Recycle bin operation is not allowed")
+				return
+			}
 			logger.L.Error("create folder failed", "err", err, "dir", req.Dir, "folderName", req.FolderName)
 			httpx.Err(c, http.StatusInternalServerError, "failed to create folder")
 			return

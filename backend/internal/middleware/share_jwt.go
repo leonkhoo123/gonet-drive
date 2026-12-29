@@ -2,11 +2,12 @@ package middleware
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"go-file-server/internal/config"
 	"go-file-server/internal/httpx"
+	"go-file-server/internal/model"
 	"go-file-server/internal/repository"
-	"go-file-server/internal/state"
 	"go-file-server/internal/util"
 	"net/http"
 	"os"
@@ -23,6 +24,10 @@ type ShareTokenClaims struct {
 	AuthorizedPath string
 	Authority      string
 }
+
+// ErrSharePermissionsChanged means an otherwise valid old token can no longer
+// represent the current database share without broadening its original access.
+var ErrSharePermissionsChanged = errors.New("share permissions changed; verify the share again")
 
 // GenerateShareJWT signs a share token with the library-managed JWT secret.
 // The token carries the share ID, authorized path and authority as custom claims.
@@ -51,12 +56,59 @@ func ValidateShareToken(jwtSvc *gonetjwt.Service, tokenStr string) (*ShareTokenC
 	if shareID == "" || path == "" || authority == "" {
 		return nil, fmt.Errorf("missing required share claims")
 	}
+	if authority != "view" && authority != "modify" {
+		return nil, fmt.Errorf("invalid share authority")
+	}
 	return &ShareTokenClaims{ShareID: shareID, AuthorizedPath: path, Authority: authority}, nil
 }
 
-// ShareAuthMiddleware verifies shareJwt token on share endpoints.
-// After JWT validation, checks cache then DB to ensure the share row
-// still exists and is not blocked.
+// EffectiveShareClaims combines a validated token with the current database
+// row. The database supplies the current authorized path, but an old token may
+// only retain access to its original path or a narrower descendant, and may
+// never gain modify authority it did not originally have. Moving an ordinary
+// share into the recycle-bin namespace also requires fresh verification.
+func EffectiveShareClaims(claims *ShareTokenClaims, share *model.SharingInfo) (*ShareTokenClaims, error) {
+	if claims == nil || share == nil || claims.ShareID != share.ID {
+		return nil, ErrSharePermissionsChanged
+	}
+	if claims.Authority != "view" && claims.Authority != "modify" {
+		return nil, ErrSharePermissionsChanged
+	}
+	if share.Authority != "view" && share.Authority != "modify" {
+		return nil, ErrSharePermissionsChanged
+	}
+
+	claimPath, err := util.NormalizeRepoClientPath(claims.AuthorizedPath)
+	if err != nil {
+		return nil, ErrSharePermissionsChanged
+	}
+	currentPath, err := util.NormalizeRepoClientPath(share.Path)
+	if err != nil {
+		return nil, ErrSharePermissionsChanged
+	}
+	if !util.ClientPathWithinRoot(claimPath, currentPath) {
+		return nil, ErrSharePermissionsChanged
+	}
+	claimInBin := claimPath == util.RecycleBinVirtualPath || strings.HasPrefix(claimPath, util.RecycleBinVirtualPath+"/")
+	currentInBin := currentPath == util.RecycleBinVirtualPath || strings.HasPrefix(currentPath, util.RecycleBinVirtualPath+"/")
+	if currentInBin && !claimInBin {
+		return nil, ErrSharePermissionsChanged
+	}
+
+	authority := "view"
+	if claims.Authority == "modify" && share.Authority == "modify" {
+		authority = "modify"
+	}
+	return &ShareTokenClaims{
+		ShareID:        share.ID,
+		AuthorizedPath: currentPath,
+		Authority:      authority,
+	}, nil
+}
+
+// ShareAuthMiddleware verifies the shareJwt token on share endpoints and reads
+// the current share row so deleted, blocked, expired, or narrowed shares cannot
+// keep using stale token claims.
 func ShareAuthMiddleware(cfg *config.CloudConfig, shareRepo repository.SharingRepository, jwtSvc *gonetjwt.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		shareID := c.GetHeader("X-Share-Id")
@@ -79,44 +131,40 @@ func ShareAuthMiddleware(cfg *config.CloudConfig, shareRepo repository.SharingRe
 		}
 
 		claims, err := ValidateShareToken(jwtSvc, tokenStr)
-		if err != nil {
+		if err != nil || claims.ShareID != shareID {
 			httpx.Abort(c, http.StatusUnauthorized, "invalid or expired share token")
 			return
 		}
 
-		// Check cache-first, fall back to DB, to block deleted/blocked shares
-		// even when the JWT is still valid.
-		exists, blocked, found := state.GetShareStatus(claims.ShareID)
-		if !found {
-			share, err := shareRepo.GetByID(claims.ShareID)
-			if err != nil {
-				// ErrNoRows means share was deleted
-				if err == sql.ErrNoRows {
-					state.SetShareStatus(claims.ShareID, false, false)
-					httpx.Abort(c, http.StatusUnauthorized, "share link no longer valid")
-					return
-				}
-				httpx.Abort(c, http.StatusInternalServerError, "failed to validate share")
+		// Authority, path, expiry and block state are mutable. Read the current
+		// row for every request instead of trusting claims cached in a long-lived
+		// JWT (or an existence-only status cache).
+		share, err := shareRepo.GetByID(claims.ShareID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				httpx.Abort(c, http.StatusUnauthorized, "share link no longer valid")
 				return
 			}
-			exists = true
-			blocked = share.Blocked
-			state.SetShareStatus(claims.ShareID, exists, blocked)
-		}
-
-		if !exists {
-			httpx.Abort(c, http.StatusUnauthorized, "share link no longer valid")
+			httpx.Abort(c, http.StatusInternalServerError, "failed to validate share")
 			return
 		}
-		if blocked {
+
+		if share.Blocked || (!share.IsNeverExpires() && !time.Now().Before(share.ExpiresAt)) {
 			httpx.Abort(c, http.StatusUnauthorized, "share link no longer valid")
 			return
 		}
 
-		// Set context variables for the share_file_controller to use
-		c.Set("share_id", claims.ShareID)
-		c.Set("authorized_path", claims.AuthorizedPath)
-		c.Set("authority", claims.Authority)
+		currentClaims, err := EffectiveShareClaims(claims, share)
+		if err != nil {
+			httpx.Abort(c, http.StatusUnauthorized, ErrSharePermissionsChanged.Error())
+			return
+		}
+
+		// All downstream path and authority decisions use the fresh DB state.
+		c.Set("share_id", currentClaims.ShareID)
+		c.Set("authorized_path", currentClaims.AuthorizedPath)
+		c.Set("authority", currentClaims.Authority)
+		c.Set("share_repository", shareRepo)
 		c.Next()
 	}
 }

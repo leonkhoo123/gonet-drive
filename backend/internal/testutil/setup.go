@@ -12,14 +12,13 @@ import (
 	"go-file-server/internal/model"
 	"go-file-server/internal/repository"
 	"go-file-server/internal/service"
-	"go-file-server/internal/state"
 
 	gonetauth "github.com/leonkhoo123/gonet-auth"
 	"github.com/leonkhoo123/gonet-auth/auth"
 
 	"github.com/google/uuid"
-	"github.com/patrickmn/go-cache"
 	_ "github.com/mattn/go-sqlite3"
+	"github.com/patrickmn/go-cache"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -102,13 +101,10 @@ func SetupTestDB(t *testing.T) *sql.DB {
 		StorageLimit:    20480 * 1024 * 1024,
 	}
 
-	state.ShareStatusCache.Flush()
-
 	t.Cleanup(func() {
 		config.DB = nil
 		config.AppConfig = nil
 		config.AppCloudConfig = nil
-		state.ShareStatusCache.Flush()
 		db.Close()
 	})
 
@@ -166,8 +162,15 @@ func SetupServices(t *testing.T, db *sql.DB, workDir string) (*service.UserServi
 // CreateTestUser inserts a user with a bcrypt-hashed password. Returns the created user and raw password.
 func CreateTestUser(t *testing.T, db *sql.DB, username, password, role string) *model.User {
 	t.Helper()
+	// Keep bcrypt cost low for tests so repeated password checks do not make
+	// rate-limit tests depend on wall-clock timing. Timing tests pass cost 12.
+	return CreateTestUserWithCost(t, db, username, password, role, bcrypt.MinCost)
+}
 
-	hashedPass, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+func CreateTestUserWithCost(t *testing.T, db *sql.DB, username, password, role string, cost int) *model.User {
+	t.Helper()
+
+	hashedPass, err := bcrypt.GenerateFromPassword([]byte(password), cost)
 	require.NoError(t, err)
 
 	now := time.Now()

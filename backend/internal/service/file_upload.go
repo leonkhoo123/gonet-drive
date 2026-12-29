@@ -91,6 +91,10 @@ func UploadChunk(c *gin.Context, cfg *config.CloudConfig) {
 
 	filename := c.PostForm("filename")
 	destination := c.PostForm("destination")
+	if err := ValidateOwnerRecycleBinPaths(cfg, []string{destination}); err != nil {
+		httpx.Err(c, http.StatusForbidden, "Upload is not allowed inside the recycle bin")
+		return
+	}
 	chunkNumberStr := c.PostForm("chunkNumber")
 	totalChunksStr := c.PostForm("totalChunks")
 	checksum := c.PostForm("checksum")

@@ -24,6 +24,9 @@ import (
 // @Router       /api/user/music/play/file/{filepath} [get]
 func ServeMusic(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)

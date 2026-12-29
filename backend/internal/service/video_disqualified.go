@@ -44,6 +44,11 @@ func VideoDisqualified(c *gin.Context, cfg *config.CloudConfig) {
 		return
 	}
 
+	if err := ValidateOwnerRecycleBinPaths(cfg, []string{req.Path}); err != nil {
+		httpx.Err(c, http.StatusForbidden, "Recycle bin operation is not allowed")
+		return
+	}
+
 	// Sanitize source path
 	srcPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, req.Path)
 	if err != nil {

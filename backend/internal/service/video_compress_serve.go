@@ -323,6 +323,9 @@ func parseStartParam(raw string) (seconds int, ok bool) {
 // @Router       /api/user/video/stream/file/{filepath} [get]
 func ServeCompressedStream(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)
@@ -455,6 +458,9 @@ type videoDurationResponse struct {
 // @Router       /api/user/video/duration/file/{filepath} [get]
 func GetVideoDuration(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)

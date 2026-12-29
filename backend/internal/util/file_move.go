@@ -28,11 +28,11 @@ import (
 //	destDir := "/path/to/destination"
 //	err := MoveFiles(tracker, sources, destDir)
 func MoveFiles(tracker *ProgressTracker, sources []string, destDir string, opID string) error {
-	if strings.Contains(destDir, "..") {
+	if HasTraversalComponent(destDir) {
 		return fmt.Errorf("invalid destination directory")
 	}
 	for _, source := range sources {
-		if strings.Contains(source, "..") {
+		if HasTraversalComponent(source) {
 			return fmt.Errorf("invalid source path")
 		}
 	}
@@ -156,7 +156,7 @@ func countFiles(path string, tracker *ProgressTracker) error {
 
 // moveFile moves a single file from src to dst
 func moveFile(src, dst string, tracker *ProgressTracker) error {
-	if strings.Contains(src, "..") || strings.Contains(dst, "..") {
+	if HasTraversalComponent(src) || HasTraversalComponent(dst) {
 		return fmt.Errorf("invalid path")
 	}
 	src = filepath.Clean(src)
@@ -174,7 +174,7 @@ func moveFile(src, dst string, tracker *ProgressTracker) error {
 
 // moveDirWithMerge moves a directory, merging with destination if it exists
 func moveDirWithMerge(src, dst string, tracker *ProgressTracker, opID string) error {
-	if strings.Contains(src, "..") || strings.Contains(dst, "..") {
+	if HasTraversalComponent(src) || HasTraversalComponent(dst) {
 		return fmt.Errorf("invalid path")
 	}
 	src = filepath.Clean(src)
@@ -210,7 +210,7 @@ func moveDirWithMerge(src, dst string, tracker *ProgressTracker, opID string) er
 
 // mergeMoveDir recursively moves directory contents, merging with existing destination
 func mergeMoveDir(src, dst string, tracker *ProgressTracker, opID string) error {
-	if strings.Contains(src, "..") || strings.Contains(dst, "..") {
+	if HasTraversalComponent(src) || HasTraversalComponent(dst) {
 		return fmt.Errorf("invalid path")
 	}
 	src = filepath.Clean(src)

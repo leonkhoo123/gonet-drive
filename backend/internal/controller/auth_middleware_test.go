@@ -17,9 +17,9 @@ import (
 	"go-file-server/internal/testutil"
 
 	gonetauth "github.com/leonkhoo123/gonet-auth"
+	authgin "github.com/leonkhoo123/gonet-auth/adapters/gin"
 	"github.com/leonkhoo123/gonet-auth/auth"
 	"github.com/leonkhoo123/gonet-auth/jwt"
-	authgin "github.com/leonkhoo123/gonet-auth/adapters/gin"
 
 	"github.com/gin-gonic/gin"
 	golangJwt "github.com/golang-jwt/jwt/v5"
@@ -412,7 +412,7 @@ func TestCookieSecurity_SecureFlag(t *testing.T) {
 func TestLogin_TimingResistant(t *testing.T) {
 	router, _, _, db := setupAuthRouter(t)
 
-	testutil.CreateTestUser(t, db, "timinguser", "correctpass", "user")
+	testutil.CreateTestUserWithCost(t, db, "timinguser", "correctpass", "user", 12)
 
 	// Use a distinct IP per request so the per-IP login rate limiter never
 	// short-circuits before reaching Login — otherwise we'd be timing 429

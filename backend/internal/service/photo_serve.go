@@ -64,6 +64,9 @@ func etagMatches(header, etag string) bool {
 // @Router       /api/user/photo/play/file/{filepath} [get]
 func ServePhoto(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)
@@ -156,6 +159,9 @@ func ServePhoto(c *gin.Context, cfg *config.CloudConfig) {
 // @Router       /api/user/photo/thumbnail/file/{filepath} [get]
 func ServePhotoThumbnail(c *gin.Context, cfg *config.CloudConfig) {
 	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
 	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
 	if err != nil {
 		c.AbortWithStatus(http.StatusForbidden)
