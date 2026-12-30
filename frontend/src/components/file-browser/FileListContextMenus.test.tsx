@@ -1,11 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps, ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ItemsResponse } from "@/api/api-file";
 import { PreferencesProvider } from "@/context/PreferencesContext";
 import HomeFileList from "@/components/home/HomeFileList";
 import ShareFileList from "@/components/share/ShareFileList";
+import { installViewport, makeFile, makeListing } from "@/test/pageTestUtils";
 
 const emptyListing: ItemsResponse = {
   path: "/",
@@ -16,15 +17,8 @@ const emptyListing: ItemsResponse = {
   is_single_file: false,
 };
 
-function mockLayout(isMobile: boolean, isCoarse: boolean) {
-  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: isMobile ? 375 : 1280 });
-  vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
-    matches: query.includes("max-width") ? isMobile : query.includes("coarse") ? isCoarse : false,
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  })));
-}
+type OwnerOverrides = Partial<ComponentProps<typeof HomeFileList>>;
+type GuestOverrides = Partial<ComponentProps<typeof ShareFileList>>;
 
 function renderList(list: ReactElement) {
   return render(
@@ -34,13 +28,13 @@ function renderList(list: ReactElement) {
   );
 }
 
-function ownerList() {
+function ownerList(items: ItemsResponse = emptyListing, overrides: OwnerOverrides = {}) {
   const noop = vi.fn();
   return (
     <HomeFileList
       isLoading={false}
       error={false}
-      items={emptyListing}
+      items={items}
       selectedItems={new Set()}
       isSelectionMode={false}
       onSelectItem={noop}
@@ -71,17 +65,18 @@ function ownerList() {
       onSearchClose={noop}
       onSearchQueryChange={noop}
       onToggleSearchCaseSensitive={noop}
+      {...overrides}
     />
   );
 }
 
-function guestList() {
+function guestList(items: ItemsResponse = emptyListing, overrides: GuestOverrides = {}) {
   const noop = vi.fn();
   return (
     <ShareFileList
       isLoading={false}
       error={false}
-      items={emptyListing}
+      items={items}
       selectedItems={new Set()}
       isSelectionMode={false}
       onSelectItem={noop}
@@ -115,36 +110,129 @@ function guestList() {
       onSearchClose={noop}
       onSearchQueryChange={noop}
       onToggleSearchCaseSensitive={noop}
+      {...overrides}
     />
   );
+}
+
+function touchContextMenu(target: Element) {
+  fireEvent.pointerDown(target, { pointerType: "touch", button: 0 });
+  fireEvent.touchStart(target);
+  fireEvent.contextMenu(target, { button: 0, clientX: 10, clientY: 10 });
 }
 
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  localStorage.setItem("preferences_viewMode", "grid");
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe.each([
   ["owner", ownerList],
   ["guest", guestList],
-] as const)("%s directory context menus", (_label, makeList) => {
-  it("does not mount a desktop directory menu in a fine-pointer mobile layout", () => {
-    mockLayout(true, false);
+] as const)("%s directory context menus", (label, makeList) => {
+  it("shows the directory menu for mouse right-click at mobile width", async () => {
+    installViewport({ width: 375, coarse: false });
     renderList(makeList());
 
     fireEvent.contextMenu(screen.getByText("This folder is empty."), { button: 2, clientX: 10, clientY: 10 });
+
+    expect(await screen.findByRole("menuitem", { name: "Info" })).toBeVisible();
+    if (label === "owner") {
+      expect(screen.getByRole("menuitem", { name: "New Folder" })).toBeVisible();
+    } else {
+      expect(screen.queryByRole("menuitem", { name: "New Folder" })).not.toBeInTheDocument();
+    }
+  });
+
+  it("shows the directory menu for mouse right-click at compact width", async () => {
+    installViewport({ width: 800, coarse: false });
+    renderList(makeList());
+
+    fireEvent.contextMenu(screen.getByText("This folder is empty."), { button: 2, clientX: 10, clientY: 10 });
+
+    expect(await screen.findByRole("menuitem", { name: "Info" })).toBeVisible();
+    if (label === "owner") {
+      expect(screen.getByRole("menuitem", { name: "New Folder" })).toBeVisible();
+    } else {
+      expect(screen.queryByRole("menuitem", { name: "New Folder" })).not.toBeInTheDocument();
+    }
+  });
+
+  it("suppresses the directory menu for touch at mobile width", () => {
+    installViewport({ width: 375, coarse: true });
+    renderList(makeList());
+
+    touchContextMenu(screen.getByText("This folder is empty."));
 
     expect(screen.queryByRole("menuitem", { name: "New Folder" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Info" })).not.toBeInTheDocument();
   });
 
   it("retains normal desktop right-click menus", async () => {
-    mockLayout(false, false);
+    installViewport({ width: 1280, coarse: false });
     renderList(makeList());
 
     fireEvent.contextMenu(screen.getByText("This folder is empty."), { button: 2, clientX: 10, clientY: 10 });
 
     expect(await screen.findByRole("menuitem", { name: "Info" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "New Folder" })).toBeVisible();
+  });
+});
+
+describe.each([
+  ["owner", ownerList],
+  ["guest", guestList],
+] as const)("%s row context menus", (_label, makeList) => {
+  it.each([375, 800])("opens a row menu with a mouse at %ipx width", async (width) => {
+    installViewport({ width, coarse: false });
+    renderList(makeList(makeListing([makeFile("Visible.txt")])));
+
+    const row = document.getElementById("file-item-0");
+    if (!row) throw new Error("Expected file row");
+    fireEvent.pointerDown(row, { pointerType: "mouse", button: 2 });
+    fireEvent.contextMenu(row, { button: 2, clientX: 10, clientY: 10 });
+
+    expect(await screen.findByRole("menuitem", { name: "Info" })).toBeVisible();
+  });
+
+  it("suppresses row menus for touch contextmenu events", () => {
+    installViewport({ width: 375, coarse: true });
+    renderList(makeList(makeListing([makeFile("Visible.txt")])));
+
+    const row = document.getElementById("file-item-0");
+    if (!row) throw new Error("Expected file row");
+    fireEvent.pointerDown(row, { pointerType: "touch", button: 0 });
+    fireEvent.touchStart(row);
+    fireEvent.contextMenu(row, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.touchEnd(row, { changedTouches: [{ clientX: 0, clientY: 0 }] });
+
+    expect(screen.queryByRole("menuitem", { name: "Info" })).not.toBeInTheDocument();
+  });
+
+  it("triggers long-press selection and suppresses the synthetic click on touch", () => {
+    vi.useFakeTimers();
+    installViewport({ width: 375, coarse: true });
+    const onFileContextMenu = vi.fn();
+    const onFileClick = vi.fn();
+    renderList(makeList(makeListing([makeFile("Visible.txt")]), {
+      onFileContextMenu,
+      onFileClick,
+    }));
+
+    const row = document.getElementById("file-item-0");
+    if (!row) throw new Error("Expected file row");
+    fireEvent.touchStart(row);
+    act(() => { vi.advanceTimersByTime(500); });
+
+    expect(onFileContextMenu).toHaveBeenCalledTimes(1);
+    expect(onFileContextMenu).toHaveBeenCalledWith(expect.objectContaining({ name: "Visible.txt" }), 0);
+
+    fireEvent.click(row);
+    expect(onFileClick).not.toHaveBeenCalled();
   });
 });

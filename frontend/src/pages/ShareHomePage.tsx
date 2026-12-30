@@ -25,7 +25,7 @@ import { ShareUploadFab } from "@/components/share/ShareUploadFab";
 
 import { setShareMode } from "@/api/api-file";
 import { useAppHealth } from "@/hooks/useAppHealth";
-import { useMobileViewport } from "@/hooks/useMobileViewport";
+import { useViewportLayout } from "@/hooks/useViewportLayout";
 import { OperationQueueProgress } from "@/components/custom/operationQueueProgress";
 import { MobileClipboardToast } from "@/components/home/MobileClipboardToast";
 import HomeRenameDialog from "@/components/home/HomeRenameDialog";
@@ -194,13 +194,13 @@ export default function ShareHomePage() {
     error,
     hasConfirmedDirectoryShare,
   );
-  const isMobileViewport = useMobileViewport();
-  const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
-  const useMobileLayout = isMobileViewport || isTouchDevice;
-  const mutationAuthority = useMobileLayout ? effectiveAuthority : desktopAuthority;
+  const { tier, isMobile, useMobileRows } = useViewportLayout();
+  const handleSelectAllForViewport = useMobileRows ? handleToggleSelectAll : handleSelectAll;
+  const mutationAuthority = isMobile ? effectiveAuthority : desktopAuthority;
   const visibleItemNames = (visibleItems?.items ?? []).map(item => item.name);
   const visibleCount = visibleItemNames.length;
   const allVisibleSelected = visibleCount > 0 && visibleItemNames.every(name => selectedItems.has(name));
+  const selectedItemName = selectedItems.size === 1 ? [...selectedItems][0] : null;
 
   const hasModifySession =
     authority === "modify" && sessionStorage.getItem("share_authority") === "modify";
@@ -263,7 +263,7 @@ export default function ShareHomePage() {
     isScrolled,
     chromeHeight,
     setChromeHeight,
-  } = useMobileScrollState(`${isMobileViewport ? "mobile" : "desktop"}\u0000${currentPath}\u0000${searchQuery}\u0000${isSearchOpen ? "open" : "closed"}`);
+  } = useMobileScrollState(`${tier}\u0000${currentPath}\u0000${searchQuery}\u0000${isSearchOpen ? "open" : "closed"}`);
 
   useEffect(() => {
     if (!isProtectedOrdinaryShareContent) return;
@@ -313,7 +313,7 @@ export default function ShareHomePage() {
 
   useShareKeyboardNavigation({
     handleRefresh,
-    handleSelectAll,
+    handleSelectAll: handleSelectAllForViewport,
     handleBack,
     isCreateFolderDialogOpen,
     isDeleteDialogOpen,
@@ -333,8 +333,8 @@ export default function ShareHomePage() {
     );
   }
 
-  const operationAuthority = isMobileViewport ? effectiveAuthority : desktopAuthority;
-  const suppressMobileOperationQueue = isMobileViewport &&
+  const operationAuthority = isMobile ? effectiveAuthority : desktopAuthority;
+  const suppressMobileOperationQueue = isMobile &&
     (clipboardItems.items.length > 0 || isSelectionMode);
 
   return (
@@ -353,7 +353,7 @@ export default function ShareHomePage() {
           handleClearSelection();
         }}>
           {/* Top Title Bar */}
-          {!isMobileViewport && (
+          {!isMobile && (
             <SharePageTitleBar
               serviceName={healthData?.service_name}
               isHealthConnected={isHealthConnected}
@@ -362,7 +362,7 @@ export default function ShareHomePage() {
             />
           )}
 
-          {isMobileViewport && <ShareMobileBrowserChrome
+          {isMobile && <ShareMobileBrowserChrome
             currentPath={currentPath}
             shareRoot={shareRoot}
             serviceName={healthData?.service_name}
@@ -403,7 +403,7 @@ export default function ShareHomePage() {
             onChromeHeightChange={setChromeHeight}
           />}
 
-          {!isMobileViewport && <div className="hidden md:block">
+          {!isMobile && <div className="hidden md:block">
             <ShareBreadcrumb
               currentPath={currentPath}
               shareRoot={shareRoot}
@@ -418,7 +418,7 @@ export default function ShareHomePage() {
             />
           </div>}
 
-          {!isMobileViewport && <div className="hidden md:block">
+          {!isMobile && <div className="hidden md:block">
             <ShareToolbar
               currentPath={currentPath}
               shareRoot={shareRoot}
@@ -431,7 +431,7 @@ export default function ShareHomePage() {
               isRecycleBin={isRecycleBin}
               isRecycleBinSelected={isRecycleBinSelected}
               onBack={handleBack}
-              onSelectAll={handleSelectAll}
+              onSelectAll={handleSelectAllForViewport}
               onCut={handleCut}
               onCopy={handleCopy}
               onPaste={() => { void handlePaste(); }}
@@ -447,6 +447,8 @@ export default function ShareHomePage() {
               isAccessDenied={isProtectedOrdinaryShareContent}
               isRefreshing={isLoading}
               onSearchOpen={handleSearchOpen}
+              onProperties={(name?: string, isCurrentDir?: boolean) => { void handleProperties(name, isCurrentDir); }}
+              selectedItemName={selectedItemName}
             />
           </div>}
 
@@ -457,11 +459,11 @@ export default function ShareHomePage() {
             isRecycleBin={isRecycleBin}
             items={visibleItems}
             selectedItems={selectedItems}
-            isSelectionMode={isMobileViewport && !isProtectedOrdinaryShareContent ? isSelectionMode : false}
+            isSelectionMode={useMobileRows && !isProtectedOrdinaryShareContent ? isSelectionMode : false}
             onSelectItem={handleSelectItem}
             scrollElement={scrollElement}
             setScrollElement={setScrollElement}
-            mobileChromeHeight={isMobileViewport ? chromeHeight : 0}
+            mobileChromeHeight={isMobile ? chromeHeight : 0}
             onRefresh={() => { void handleRefresh(); }}
             onFileClick={handleFileClick}
             onFileContextMenu={handleFileContextMenu}
@@ -503,7 +505,7 @@ export default function ShareHomePage() {
             onToggleSearchCaseSensitive={toggleCaseSensitive}
           />
 
-          {isMobileViewport && isSelectionMode && !isProtectedOrdinaryShareContent && (
+          {isMobile && isSelectionMode && !isProtectedOrdinaryShareContent && (
             <MobileSelectionActions
               mode={effectiveAuthority === 'modify' && !isSingleFile ? "share-modify" : "share-readonly"}
               selectedCount={selectedItems.size}
@@ -523,7 +525,7 @@ export default function ShareHomePage() {
           <OperationQueueProgress />
         )}
 
-        {isMobileViewport && effectiveAuthority === 'modify' && !isSingleFile && !isProtectedOrdinaryShareContent && clipboardItems.items.length > 0 && (
+        {isMobile && effectiveAuthority === 'modify' && !isSingleFile && !isProtectedOrdinaryShareContent && clipboardItems.items.length > 0 && (
           <MobileClipboardToast
             clipboardItemsCount={clipboardItems.items.length}
             operation={clipboardItems.operation}
@@ -555,7 +557,7 @@ export default function ShareHomePage() {
         />
 
         <ShareUploadFab
-          isVisible={isMobileViewport && effectiveAuthority === 'modify' && !isSingleFile && !isRecycleBin && !isRecycleBinSelected && !isProtectedOrdinaryShareContent && !isSelectionMode && clipboardItems.items.length === 0}
+          isVisible={isMobile && effectiveAuthority === 'modify' && !isSingleFile && !isRecycleBin && !isRecycleBinSelected && !isProtectedOrdinaryShareContent && !isSelectionMode && clipboardItems.items.length === 0}
           onCreateFolder={handleCreateFolder}
           onChooseUploadFiles={chooseUploadFiles}
           onChooseUploadFolder={chooseUploadFolder}

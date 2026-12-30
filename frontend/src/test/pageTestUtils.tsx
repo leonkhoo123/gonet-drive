@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
@@ -21,7 +21,13 @@ export function installViewport({ width = 1280, coarse = false }: ViewportOption
   const listeners = new Map<string, Set<MediaListener>>();
 
   const matches = (query: string) => {
-    if (query.includes("max-width")) return currentWidth <= 767;
+    const minWidth = /min-width:\s*(\d+(?:\.\d+)?)px/.exec(query);
+    const maxWidth = /max-width:\s*(\d+(?:\.\d+)?)px/.exec(query);
+    if (minWidth || maxWidth) {
+      const minOk = !minWidth || currentWidth >= Number(minWidth[1]);
+      const maxOk = !maxWidth || currentWidth <= Number(maxWidth[1]);
+      return minOk && maxOk;
+    }
     if (query.includes("coarse")) return isCoarse;
     if (query.includes("prefers-color-scheme: dark")) return false;
     return false;
@@ -57,6 +63,16 @@ export function installViewport({ width = 1280, coarse = false }: ViewportOption
       window.dispatchEvent(new Event("resize"));
     },
   };
+}
+
+/** Simulates a touch tap so per-event modality resolves to "touch". */
+export function touchClick(element: Element) {
+  const touch = { identifier: 1, clientX: 0, clientY: 0 };
+  fireEvent.pointerDown(element, { pointerType: "touch", button: 0 });
+  fireEvent.touchStart(element, { touches: [touch], changedTouches: [touch] });
+  fireEvent.touchEnd(element, { touches: [], changedTouches: [touch] });
+  fireEvent.pointerUp(element, { pointerType: "touch", button: 0 });
+  fireEvent.click(element);
 }
 
 export function makeFile(

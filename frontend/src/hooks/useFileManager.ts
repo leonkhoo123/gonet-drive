@@ -7,7 +7,7 @@ import {
   isVirtualRecycleBinPath,
 } from "@/components/file-browser/paths";
 import { usePreferences } from "@/context/PreferencesContext";
-import { useMobileViewport } from "@/hooks/useMobileViewport";
+import { useViewportLayout } from "@/hooks/useViewportLayout";
 
 import { useFileSystem } from "./useFileManager/useFileSystem";
 import { useFileSearch } from "./useFileManager/useFileSearch";
@@ -32,7 +32,7 @@ export function useFileManager({
 } = {}) {
   const navigate = useNavigate();
   const isShareRoute = baseRoute.startsWith("/share/");
-  const isMobileViewport = useMobileViewport();
+  const { useMobileRows } = useViewportLayout();
   const { showHidden } = usePreferences();
 
   // 1. Core File System (fetching, path, loading, errors)
@@ -124,7 +124,7 @@ export function useFileManager({
   // an in-flight refresh must not discard a selection merely because the listing
   // is temporarily unavailable. Returning the same Set avoids effect loops.
   useEffect(() => {
-    if (!isMobileViewport || isLoading || error || !items) return;
+    if (!useMobileRows || isLoading || error || !items) return;
     if (loadedBaseRoute && loadedBaseRoute !== baseRoute) return;
 
     const visibleNames = new Set((visibleItems?.items ?? []).map(item => item.name));
@@ -135,7 +135,7 @@ export function useFileManager({
     setLastSelectedIndex(null);
     setSelectionAnchorIndex(null);
   }, [
-    isMobileViewport,
+    useMobileRows,
     isLoading,
     error,
     items,
@@ -155,7 +155,7 @@ export function useFileManager({
   useEffect(() => {
     const hiddenTurnedOff = previousShowHiddenRef.current && !showHidden;
     previousShowHiddenRef.current = showHidden;
-    if (!isMobileViewport || !hiddenTurnedOff) return;
+    if (!useMobileRows || !hiddenTurnedOff) return;
 
     setSelectedItems(prev => {
       const next = new Set([...prev].filter(name => !name.startsWith(".")));
@@ -163,7 +163,7 @@ export function useFileManager({
     });
     setLastSelectedIndex(null);
     setSelectionAnchorIndex(null);
-  }, [showHidden, isMobileViewport, setSelectedItems, setLastSelectedIndex, setSelectionAnchorIndex]);
+  }, [showHidden, useMobileRows, setSelectedItems, setLastSelectedIndex, setSelectionAnchorIndex]);
 
   // Reset selection anchors only when the filter criteria change.
   useEffect(() => {
@@ -313,7 +313,6 @@ export function useFileManager({
     setLastSelectedIndex,
     selectionAnchorIndex,
     setSelectionAnchorIndex,
-    handleSelectAll,
     handleClearSelection,
     handleDelete: guardedHandleDelete,
     handleFileDoubleClick

@@ -21,10 +21,13 @@ export interface MobileFileListItemProps {
   allowRecycleBinAlias?: boolean;
   isProtected?: boolean;
   onActivate: (event: React.MouseEvent<HTMLDivElement>) => void;
+  onDoubleClick?: () => void;
   onTouchStart: () => void;
   onTouchEnd: () => void;
   onTouchMove: () => void;
   onSelect: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onContextMenu?: (event: React.MouseEvent<HTMLElement>) => void;
+  onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
 }
 
 function getFolderItemCount(file: FileInterface): number | undefined {
@@ -183,15 +186,6 @@ function FileMetadata({ file }: { file: FileInterface }) {
   );
 }
 
-/**
- * Mobile-only content; the parent owns viewport gating and long-press behavior.
- * Activation and touch handlers are passed through without adding a file menu.
- */
-function suppressMobileContextMenu(event: React.MouseEvent<HTMLElement>) {
-  event.preventDefault();
-  event.stopPropagation();
-}
-
 export function MobileFileListItem({
   file,
   index,
@@ -205,10 +199,13 @@ export function MobileFileListItem({
   allowRecycleBinAlias = true,
   isProtected = false,
   onActivate,
+  onDoubleClick,
   onTouchStart,
   onTouchEnd,
   onTouchMove,
   onSelect,
+  onContextMenu,
+  onPointerDown,
 }: MobileFileListItemProps) {
   const isFolder = file.type === "dir";
   const isGrid = viewMode === "grid";
@@ -230,7 +227,8 @@ export function MobileFileListItem({
   return (
     <div
       className="relative w-full min-w-0 max-w-full"
-      onContextMenu={suppressMobileContextMenu}
+      onContextMenu={onContextMenu}
+      onPointerDown={onPointerDown}
     >
       {/* Normal rows stay clean. Selection controls appear only in selection mode. */}
       {isSelectionMode && !isProtected && (
@@ -258,7 +256,7 @@ export function MobileFileListItem({
           }
           onActivate(event);
         }}
-        onContextMenu={suppressMobileContextMenu}
+        onDoubleClick={isProtected ? undefined : onDoubleClick}
         onTouchStart={() => { if (!isProtected) onTouchStart(); }}
         onTouchEnd={onTouchEnd}
         onTouchMove={onTouchMove}

@@ -21,14 +21,15 @@ function renderDesktop(viewMode: "list" | "grid") {
       index={0}
       isSelected={false}
       isSelectionMode={false}
-      isMobileViewport={false}
+      useMobileRows={false}
       onSelectItem={noop}
       isHidden={false}
       isCut={false}
       isRecycleBin={false}
-      isTouchDevice={false}
       transitioningFolder={null}
       handleItemClick={vi.fn()}
+      handleContextMenu={noop}
+      handlePointerDown={noop}
       handleItemDoubleClick={vi.fn()}
       handleTouchStart={noop}
       handleTouchEnd={noop}

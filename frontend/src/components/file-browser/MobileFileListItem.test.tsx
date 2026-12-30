@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import type { FileInterface } from "@/api/api-file";
 import { formatBytes, formatLastModified } from "@/utils/utils";
 import {
@@ -32,6 +33,7 @@ function renderItem(
     isRecycleBin: false,
     viewMode: "list",
     onActivate: vi.fn(),
+    onDoubleClick: vi.fn(),
     onTouchStart: vi.fn(),
     onTouchEnd: vi.fn(),
     onTouchMove: vi.fn(),
@@ -142,6 +144,12 @@ describe("MobileFileListItem", () => {
     expect(outsideEvents.touchEnd).toHaveBeenCalledTimes(2);
   });
 
+  it("forwards double-click activation on the main row", () => {
+    const { props } = renderItem();
+    fireEvent.doubleClick(getFileRow());
+    expect(props.onDoubleClick).toHaveBeenCalledTimes(1);
+  });
+
   it("supports keyboard activation without hijacking selection-button keys", async () => {
     const user = userEvent.setup();
     const { props } = renderItem(file, { isSelectionMode: true });
@@ -200,32 +208,45 @@ describe("MobileFileListItem", () => {
     expect(circle).not.toHaveClass("border-primary", "border-2");
   });
 
-  it("suppresses native context menus on mobile rows without affecting activation", () => {
-    const { props, outsideEvents } = renderItem(file, { isSelectionMode: true });
+  it("forwards context menu events to onContextMenu and keeps selection indicator suppression", () => {
+    const onContextMenu = vi.fn((event: ReactMouseEvent<HTMLElement>) => { event.preventDefault(); });
+    const { props, outsideEvents } = renderItem(file, { isSelectionMode: true, onContextMenu });
     const rowEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     const controlEvent = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
 
     getFileRow().dispatchEvent(rowEvent);
     screen.getByRole("button", { name: `Select ${file.name}` }).dispatchEvent(controlEvent);
 
+    expect(onContextMenu).toHaveBeenCalledTimes(1);
     expect(rowEvent.defaultPrevented).toBe(true);
     expect(controlEvent.defaultPrevented).toBe(true);
-    expect(outsideEvents.contextMenu).not.toHaveBeenCalled();
+    expect(outsideEvents.contextMenu).toHaveBeenCalledTimes(1);
     expect(props.onActivate).not.toHaveBeenCalled();
     expect(props.onSelect).not.toHaveBeenCalled();
   });
 
+  it("does not swallow context menu events when no handler is supplied", () => {
+    const { outsideEvents } = renderItem(file);
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+
+    getFileRow().dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(outsideEvents.contextMenu).toHaveBeenCalledTimes(1);
+  });
+
   it.each<"list" | "grid">(["list", "grid"])(
-    "suppresses long-press context menus on %s media rows",
+    "forwards context menu events on %s media rows",
     (viewMode) => {
       const mediaFile = { ...file, media_type: "photo", url: "/photo/play/file/photo.jpg" };
-      const { outsideEvents } = renderItem(mediaFile, { viewMode });
+      const onContextMenu = vi.fn();
+      renderItem(mediaFile, { viewMode, onContextMenu });
       const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
 
       getFileRow().dispatchEvent(event);
 
-      expect(event.defaultPrevented).toBe(true);
-      expect(outsideEvents.contextMenu).not.toHaveBeenCalled();
+      expect(onContextMenu).toHaveBeenCalledTimes(1);
+      expect(event.defaultPrevented).toBe(false);
     },
   );
 

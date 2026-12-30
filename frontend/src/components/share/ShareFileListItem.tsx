@@ -18,14 +18,15 @@ interface ShareFileListItemProps {
   index: number;
   isSelected: boolean;
   isSelectionMode: boolean;
-  isMobileViewport: boolean;
+  useMobileRows: boolean;
   onSelectItem: (file: FileInterface, index: number) => void;
   isHidden: boolean;
   isCut: boolean;
   isRecycleBin: boolean;
-  isTouchDevice: boolean;
   transitioningFolder: string | null;
   handleItemClick: (file: FileInterface, index: number, e: React.MouseEvent) => void;
+  handleContextMenu: (event: React.MouseEvent) => void;
+  handlePointerDown: (event: React.PointerEvent, file?: FileInterface, index?: number) => void;
   handleItemDoubleClick: (file: FileInterface) => void;
   handleTouchStart: (file: FileInterface, index: number) => void;
   handleTouchEnd: () => void;
@@ -54,14 +55,15 @@ export function ShareFileListItem({
   index,
   isSelected,
   isSelectionMode,
-  isMobileViewport,
+  useMobileRows,
   onSelectItem,
   isHidden,
   isCut,
   isRecycleBin,
-  isTouchDevice,
   transitioningFolder,
   handleItemClick,
+  handleContextMenu,
+  handlePointerDown,
   handleItemDoubleClick,
   handleTouchStart,
   handleTouchEnd,
@@ -87,6 +89,17 @@ export function ShareFileListItem({
   const [imgErrorUrl, setImgErrorUrl] = useState<string | null>(null);
   const isSystemRecycleBin = isRecycleBin && file.name === ".cloud_delete";
   const isProtectedGuestItem = !isRecycleBin && file.name === ".cloud_delete";
+  const suppressContextMenu = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const handleRowContextMenu = (event: React.MouseEvent) => {
+    if (isProtectedGuestItem) {
+      suppressContextMenu(event);
+      return;
+    }
+    handleContextMenu(event);
+  };
 
   const mobileFileContent = (
     <MobileFileListItem
@@ -101,10 +114,13 @@ export function ShareFileListItem({
       isProtected={isProtectedGuestItem}
       viewMode={viewMode}
       onActivate={(event) => { handleItemClick(file, index, event); }}
+      onDoubleClick={isProtectedGuestItem ? undefined : () => { handleItemDoubleClick(file); }}
       onTouchStart={() => { handleTouchStart(file, index); }}
       onTouchEnd={handleTouchEnd}
       onTouchMove={handleTouchMove}
       onSelect={(event) => { event.stopPropagation(); onSelectItem(file, index); }}
+      onContextMenu={isProtectedGuestItem ? suppressContextMenu : handleContextMenu}
+      onPointerDown={(event) => { handlePointerDown(event, file, index); }}
     />
   );
 
@@ -125,12 +141,8 @@ export function ShareFileListItem({
         onTouchEnd={handleTouchEnd}
         onTouchMove={handleTouchMove}
         onTouchCancel={handleTouchEnd}
-        onContextMenu={(e) => {
-          if (isProtectedGuestItem || window.matchMedia("(pointer: coarse)").matches) {
-            e.preventDefault();
-            e.stopPropagation();
-          }
-        }}
+        onContextMenu={handleRowContextMenu}
+        onPointerDown={(e) => { handlePointerDown(e, file, index); }}
         className={`flex flex-col items-center p-3 cursor-pointer rounded-lg transition-all duration-75 ease-out select-none relative w-full h-full border [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] ${
           transitioningFolder === file.name
             ? 'bg-primary/30 border-primary/50'
@@ -196,12 +208,8 @@ export function ShareFileListItem({
         onTouchEnd={handleTouchEnd}
         onTouchMove={handleTouchMove}
         onTouchCancel={handleTouchEnd}
-        onContextMenu={(e) => {
-          if (isProtectedGuestItem || window.matchMedia("(pointer: coarse)").matches) {
-            e.preventDefault();
-            e.stopPropagation();
-          }
-        }}
+        onContextMenu={handleRowContextMenu}
+        onPointerDown={(e) => { handlePointerDown(e, file, index); }}
         className={`flex items-center pl-4 pr-1 md:pl-1 md:pr-3 py-2 md:py-3 cursor-pointer rounded-md transition-all duration-75 ease-out select-none min-h-[64px] md:min-h-[44px] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] ${
           transitioningFolder === file.name
             ? 'bg-primary/30'
@@ -265,11 +273,10 @@ export function ShareFileListItem({
     </div>
   );
 
-  const useMobileLayout = isTouchDevice || isMobileViewport;
-  const itemAuthority = useMobileLayout ? (mobileAuthority ?? authority) : authority;
-  const fileContent = useMobileLayout ? mobileFileContent : desktopFileContent;
+  const itemAuthority = useMobileRows ? (mobileAuthority ?? authority) : authority;
+  const fileContent = useMobileRows ? mobileFileContent : desktopFileContent;
 
-  if (useMobileLayout || isProtectedGuestItem) {
+  if (isProtectedGuestItem) {
     return (
       <div key={file.name}>
         {fileContent}
@@ -286,7 +293,9 @@ export function ShareFileListItem({
       }
     }}>
       <ContextMenuTrigger asChild>
-        {fileContent}
+        <div key={file.name} className={viewMode === 'grid' && !useMobileRows ? 'h-full w-full' : undefined}>
+          {fileContent}
+        </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-64">
         {canOpen && (
@@ -331,11 +340,11 @@ export function ShareFileListItem({
           </ContextMenuItem>
         )}
         {itemAuthority === 'modify' && <ContextMenuSeparator />}
-        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onDownload(); }} disabled={selectedItemsSize === 0 || isRecycleBin || hasSelectedDelete}>
+        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onDownload(selectedItemsSize === 1 ? file.name : undefined); }} disabled={selectedItemsSize === 0 || isRecycleBin || hasSelectedDelete}>
           <Download className="mr-2 h-4 w-4" />
-          {file.type === "dir" ? "Download All" : "Download"}
+          {selectedItemsSize > 1 ? "Download selected" : file.type === "dir" ? "Download All" : "Download"}
         </ContextMenuItem>
-        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(); }} disabled={selectedItemsSize === 0}>
+        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(selectedItemsSize > 1 ? undefined : file.name); }} disabled={selectedItemsSize === 0}>
           <Info className="mr-2 h-4 w-4" />
           Info
         </ContextMenuItem>

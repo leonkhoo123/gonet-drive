@@ -17,13 +17,7 @@ import {
 } from "@/api/api-file";
 import { toast } from "sonner";
 import ShareHomePage from "./ShareHomePage";
-import {
-  deferred,
-  installViewport,
-  makeFile,
-  makeListing,
-  renderPage,
-} from "@/test/pageTestUtils";
+import { deferred, installViewport, makeFile, makeListing, renderPage, touchClick } from "@/test/pageTestUtils";
 
 vi.mock("@/api/api-file", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/api-file")>();
@@ -283,7 +277,7 @@ describe("ShareHomePage guest paths and recycle-bin UI", () => {
 
     renderShare("/share/abc/home", { authority: "view", probeRoute: true });
     expect(await screen.findByText("recycle_bin")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Open folder recycle_bin" }));
+    touchClick(screen.getByRole("button", { name: "Open folder recycle_bin" }));
 
     expect(await screen.findByText("child.txt")).toBeVisible();
     expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent("/share/abc/home/recycle_bin");
@@ -495,7 +489,7 @@ describe("ShareHomePage guest paths and recycle-bin UI", () => {
 
     renderShare("/share/abc/home", { authority: "modify" });
     expect(await screen.findByText("recycle_bin")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Open folder recycle_bin" }));
+    touchClick(screen.getByRole("button", { name: "Open folder recycle_bin" }));
     expect(await screen.findByText("child.txt")).toBeVisible();
     expect(screen.queryByText("Access denied")).not.toBeInTheDocument();
     expect(screen.queryByText("Recycle Bin")).not.toBeInTheDocument();
@@ -534,7 +528,7 @@ describe("ShareHomePage guest paths and recycle-bin UI", () => {
     expect(screen.getByRole("button", { name: "Recycle Bin", current: "page" })).toBeVisible();
     expect(screen.queryByText("Access denied")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Open folder deleted-folder" }));
+    touchClick(screen.getByRole("button", { name: "Open folder deleted-folder" }));
     expect(await screen.findByText("deleted.txt")).toBeVisible();
     expect(screen.getByRole("status", { name: "Current route" })).toHaveTextContent("/share/abc/home/.cloud_delete/deleted-folder?share_bin=1");
 
@@ -638,6 +632,7 @@ describe("ShareHomePage authority, keyboard, and breakpoint behavior", () => {
     expect(deleteFiles).not.toHaveBeenCalled();
     expect(deletePermanentFiles).not.toHaveBeenCalled();
 
+    fireEvent.pointerDown(fileLabel, { pointerType: "mouse", button: 2 });
     fireEvent.contextMenu(fileLabel, { button: 2, clientX: 20, clientY: 20 });
     expect(await screen.findByRole("menuitem", { name: "Download" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Info" })).toBeVisible();
@@ -646,6 +641,7 @@ describe("ShareHomePage authority, keyboard, and breakpoint behavior", () => {
     await user.click(screen.getByRole("menuitem", { name: "Download" }));
     expect(downloadFiles).toHaveBeenCalledWith(["/Visible.txt"]);
 
+    fireEvent.pointerDown(fileLabel, { pointerType: "mouse", button: 2 });
     fireEvent.contextMenu(fileLabel, { button: 2, clientX: 20, clientY: 20 });
     await user.click(await screen.findByRole("menuitem", { name: "Info" }));
     await waitFor(() => { expect(getFileProperties).toHaveBeenCalledWith(["/Visible.txt"]); });

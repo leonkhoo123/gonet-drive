@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useLocation, useNavigate } from "react-router-dom";
 import { type ItemsResponse, type FileInterface } from "@/api/api-file";
 import { encodeGuestPathToUrl, encodePathToUrl, updateGuestRecycleBinSearch } from "@/utils/utils";
-import { useMobileViewport } from "@/hooks/useMobileViewport";
+import { useViewportLayout } from "@/hooks/useViewportLayout";
+import type { InputModality } from "./useFileInteraction";
 import { hasProtectedRecycleBinContent, joinFilePath } from "@/components/file-browser/paths";
 
 export function useFileSelection(
@@ -24,7 +25,7 @@ export function useFileSelection(
   // Selected items already imply selection mode. This small explicit state is
   // needed only when More > Select enters the mode with zero items selected.
   const [isExplicitSelectionMode, setIsExplicitSelectionMode] = useState(false);
-  const isMobileLayout = useMobileViewport();
+  const { useMobileRows } = useViewportLayout();
   const isShareRoute = baseRoute.startsWith("/share/");
   const isProtectedGuestContent =
     isShareRoute && !isRecycleBinShare && hasProtectedRecycleBinContent(currentPath, items?.items);
@@ -68,7 +69,7 @@ export function useFileSelection(
     if (visibleNames.length === 0) return;
     const allVisibleSelected = visibleNames.every(name => selectedItems.has(name));
     setIsExplicitSelectionMode(true);
-    if (isMobileLayout) {
+    if (useMobileRows) {
       // Mobile select-all operates on exactly the visible listing. Deselect-all
       // must reach an explicit empty selection rather than retaining stale names.
       setSelectedItems(allVisibleSelected ? new Set() : new Set(visibleNames));
@@ -83,7 +84,7 @@ export function useFileSelection(
       }
       return next;
     });
-  }, [items, selectedItems, isMobileLayout, isProtectedGuestContent]);
+  }, [items, selectedItems, useMobileRows, isProtectedGuestContent]);
 
   const handleSelectItem = useCallback((fileInfo: FileInterface, index: number) => {
     if (isProtectedGuestContent) return;
@@ -98,16 +99,17 @@ export function useFileSelection(
     });
   }, [isProtectedGuestContent]);
 
-  const handleFileClick = (fileInfo: FileInterface, index: number, event: React.MouseEvent) => {
+  const handleFileClick = (
+    fileInfo: FileInterface,
+    index: number,
+    event: React.MouseEvent,
+    modality: InputModality = "mouse",
+  ) => {
     event.stopPropagation();
     if (isProtectedGuestContent) return;
-    
-    // On mobile layouts and touch devices, a single click/tap opens an item
-    // unless they are using modifier keys. Desktop md-and-above behavior is unchanged.
-    const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
-    const useSimpleTap = isTouchDevice || isMobileLayout;
-    
-    if (useSimpleTap && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+
+    // Touch, pen, and keyboard activation opens items unless selecting.
+    if (modality !== "mouse") {
       if (isSelectionMode) {
         setSelectedItems(prev => {
           const newSet = new Set(prev);
@@ -188,11 +190,6 @@ export function useFileSelection(
 
   const handleFileDoubleClick = (fileInfo: FileInterface) => {
     if (isProtectedGuestContent) return;
-    const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
-    if (isTouchDevice || isMobileLayout) {
-      // Prevent double click on touch devices to avoid triggering twice if double tap happens
-      return;
-    }
 
     if (fileInfo.media_type === "video") {
       setSelectedVideo({ ...fileInfo });

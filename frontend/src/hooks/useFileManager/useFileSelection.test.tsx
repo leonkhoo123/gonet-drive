@@ -70,9 +70,9 @@ describe("mobile file selection transitions", () => {
     expect(result.current.isSelectionMode).toBe(true);
     expect(result.current.selectedItems.size).toBe(0);
 
-    act(() => { result.current.handleFileClick(documents, 0, clickEvent); });
+    act(() => { result.current.handleFileClick(documents, 0, clickEvent, "touch"); });
     expect(result.current.selectedItems.has("Documents")).toBe(true);
-    act(() => { result.current.handleFileClick(documents, 0, clickEvent); });
+    act(() => { result.current.handleFileClick(documents, 0, clickEvent, "touch"); });
     expect(result.current.selectedItems.size).toBe(0);
     expect(result.current.isSelectionMode).toBe(false);
 
@@ -87,7 +87,7 @@ describe("mobile file selection transitions", () => {
     expect(result.current.isSelectionMode).toBe(true);
     expect(result.current.selectedItems).toEqual(new Set(["Documents"]));
 
-    act(() => { result.current.handleFileClick(documents, 0, clickEvent); });
+    act(() => { result.current.handleFileClick(documents, 0, clickEvent, "touch"); });
     expect(result.current.selectedItems.size).toBe(0);
     expect(result.current.isSelectionMode).toBe(false);
   });
@@ -127,7 +127,7 @@ describe("mobile file selection transitions", () => {
     act(() => { result.current.handleEnterSelectionMode(); });
     act(() => { result.current.handleToggleSelectAll(); });
     expect(result.current.selectedItems).toEqual(new Set(["Documents"]));
-    act(() => { result.current.handleFileClick(documents, 0, clickEvent); });
+    act(() => { result.current.handleFileClick(documents, 0, clickEvent, "touch"); });
 
     expect(result.current.selectedItems.size).toBe(0);
     expect(result.current.isSelectionMode).toBe(false);
@@ -152,6 +152,21 @@ describe("mobile file selection transitions", () => {
 
     expect(result.current.selectedItems.size).toBe(0);
     expect(result.current.isSelectionMode).toBe(true);
+  });
+
+  it("uses desktop selection semantics for mouse clicks even at mobile width", () => {
+    const { result } = renderSelection();
+    const shiftClick = { ...clickEvent, shiftKey: true } as unknown as MouseEvent;
+
+    act(() => { result.current.handleFileClick(documents, 0, clickEvent, "mouse"); });
+    expect(result.current.selectedItems).toEqual(new Set(["Documents"]));
+
+    act(() => { result.current.handleFileClick(hidden, 1, clickEvent, "mouse"); });
+    expect(result.current.selectedItems).toEqual(new Set([".hidden"]));
+
+    act(() => { result.current.handleFileClick(documents, 0, clickEvent, "mouse"); });
+    act(() => { result.current.handleFileClick(hidden, 1, shiftClick, "mouse"); });
+    expect(result.current.selectedItems).toEqual(new Set(["Documents", ".hidden"]));
   });
 
   it("preserves desktop's existing additive select-all behavior", () => {

@@ -1,0 +1,165 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router-dom";
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchDirList, getFileProperties } from "@/api/api-file";
+import ShareHomePage from "./ShareHomePage";
+import { installViewport, makeFile, makeListing, renderPage } from "@/test/pageTestUtils";
+
+vi.mock("@/api/api-file", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/api/api-file")>();
+  return {
+    ...actual,
+    fetchDirList: vi.fn(),
+    getFileProperties: vi.fn(),
+  };
+});
+
+vi.mock("@/hooks/useAppHealth", () => ({
+  useAppHealth: () => ({
+    healthData: { service_name: "Test Drive", upload_chunk_size: 1024 },
+    isWsConnected: true,
+    isHealthConnected: true,
+  }),
+}));
+
+vi.mock("@/components/custom/operationQueueProgress", () => ({
+  OperationQueueProgress: () => <div role="status" aria-label="Operation queue">Operation queue</div>,
+}));
+vi.mock("@/components/custom/versionTag", () => ({ default: () => null }));
+vi.mock("@/components/custom/videoPlayerModalGeneric", () => ({ default: () => null }));
+vi.mock("@/components/custom/photoViewerModal", () => ({ default: () => null }));
+vi.mock("@/components/custom/textViewerModal", () => ({ default: () => null }));
+vi.mock("@/components/custom/pdfViewerModal", () => ({ default: () => null }));
+vi.mock("@/components/custom/musicPreviewModal", () => ({ MusicPreviewModal: () => null }));
+vi.mock("@/components/share/ShareModeToggle", () => ({
+  ShareModeToggle: () => <button type="button">Share mode</button>,
+}));
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+}));
+
+function withShareRoutes(element: ReactElement) {
+  return (
+    <Routes>
+      <Route path="/share/:id/home/*" element={element} />
+    </Routes>
+  );
+}
+
+function renderShare(authority = "modify") {
+  sessionStorage.setItem("share_authority", authority);
+  return renderPage(withShareRoutes(<ShareHomePage />), ["/share/abc/home"]);
+}
+
+function getFileLabel(name: string) {
+  const row = document.getElementById("file-item-0");
+  if (!row) throw new Error("Expected a file row");
+  return within(row).getByText(name);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+  localStorage.setItem("preferences_viewMode", "grid");
+  vi.mocked(fetchDirList).mockReset().mockResolvedValue(makeListing([], { share_root: "/Shared" }));
+  vi.mocked(getFileProperties).mockReset().mockResolvedValue({
+    type: "file",
+    name: "Visible.txt",
+    location: "/Visible.txt",
+    totalSizeBytes: 42,
+    contains: { files: 1, folders: 0 },
+    createdAt: null,
+    modifiedAt: null,
+    accessedAt: null,
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("ShareHomePage compact and toolbar behavior", () => {
+  it("uses desktop chrome with mobile rows and selection circles at compact width", async () => {
+    installViewport({ width: 800 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([
+      makeFile("Documents", "dir", { item_count: 24 }),
+    ], { share_root: "/Shared" }));
+
+    renderShare();
+    expect(await screen.findByText("Documents")).toBeVisible();
+    expect(screen.getByText("24 items")).toBeVisible();
+    expect(screen.getByRole("button", { name: "More actions" })).toBeVisible();
+    expect(document.querySelector("[data-mobile-file-browser-header]")).toBeNull();
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+
+    const label = getFileLabel("Documents");
+    fireEvent.pointerDown(label, { pointerType: "mouse", button: 0 });
+    fireEvent.click(label);
+    expect(await screen.findByRole("button", { name: "Deselect Documents" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Copy selected items" })).not.toBeInTheDocument();
+  });
+
+  it("wires compact More actions Info for a selected share item without Share", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 800 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([
+      makeFile("Visible.txt"),
+    ], { share_root: "/Shared" }));
+    renderShare("view");
+
+    await waitFor(() => { expect(document.getElementById("file-item-0")).toBeInTheDocument(); });
+    const label = getFileLabel("Visible.txt");
+    fireEvent.pointerDown(label, { pointerType: "mouse", button: 0 });
+    fireEvent.click(label);
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Share" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("menuitem", { name: "Info" }));
+    await waitFor(() => { expect(getFileProperties).toHaveBeenCalledWith(["/Visible.txt"]); });
+  });
+
+  it("toggles compact Select All into explicit selection mode and back to zero", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 800 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([
+      makeFile("Documents", "dir", { item_count: 1 }),
+      makeFile("Visible.txt"),
+    ], { share_root: "/Shared" }));
+    renderShare("view");
+
+    expect(await screen.findByText("Documents")).toBeVisible();
+    await user.click(screen.getByTitle("Select All"));
+    expect(screen.getByRole("button", { name: "Deselect Documents" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Deselect Visible.txt" })).toBeVisible();
+
+    await user.click(screen.getByTitle("Select All"));
+    expect(screen.queryByRole("button", { name: "Deselect Documents" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Deselect Visible.txt" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select Documents" })).toBeVisible();
+  });
+
+  it("selects only search-visible share items with compact Select All", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 800 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([
+      makeFile("Visible.txt"),
+      makeFile("Other.txt"),
+    ], { share_root: "/Shared" }));
+    renderShare("view");
+
+    expect(await screen.findByText("Visible.txt")).toBeVisible();
+    await user.click(screen.getByTitle("Search this folder (/)"));
+    await user.type(screen.getByPlaceholderText("Search this folder..."), "Visible");
+    await waitFor(() => { expect(screen.queryByText("Other.txt")).not.toBeInTheDocument(); });
+
+    await user.click(screen.getByTitle("Select All"));
+    expect(screen.getByRole("button", { name: "Deselect Visible.txt" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Info" }));
+    await waitFor(() => { expect(getFileProperties).toHaveBeenCalledWith(["/Visible.txt"]); });
+  });
+});

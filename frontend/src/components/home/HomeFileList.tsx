@@ -21,13 +21,13 @@ import {
 import { Clipboard, Info } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useFileDragAndDrop } from "@/hooks/useFileManager/useFileDragAndDrop";
-import { useFileInteraction } from "@/hooks/useFileManager/useFileInteraction";
+import { useFileInteraction, type InputModality } from "@/hooks/useFileManager/useFileInteraction";
 import { FileListItem } from "./FileListItem";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { usePreferences } from "@/context/PreferencesContext";
 import { LongPressPreviewModal } from "@/components/custom/LongPressPreviewModal";
 import FileSearchBar from "./FileSearchBar";
-import { useMobileViewport } from "@/hooks/useMobileViewport";
+import { useViewportLayout } from "@/hooks/useViewportLayout";
 import { joinFilePath } from "@/components/file-browser/paths";
 
 interface HomeFileListProps {
@@ -41,7 +41,7 @@ interface HomeFileListProps {
   setScrollElement: React.Dispatch<React.SetStateAction<HTMLDivElement | null>>;
   mobileChromeHeight: number;
   onRefresh: () => void;
-  onFileClick: (fileInfo: FileInterface, index: number, event: React.MouseEvent) => void;
+  onFileClick: (fileInfo: FileInterface, index: number, event: React.MouseEvent, modality: InputModality) => void;
   onFileDoubleClick: (fileInfo: FileInterface) => void;
   onFileContextMenu: (fileInfo: FileInterface, index: number) => void;
   onCut: () => void;
@@ -78,7 +78,7 @@ interface HomeFileListProps {
 
 import { Skeleton } from "@/components/ui/skeleton";
 
-const FileListSkeleton = ({ viewMode }: { viewMode: 'list' | 'grid' }) => {
+const FileListSkeleton = ({ viewMode, useMobileRows }: { viewMode: 'list' | 'grid'; useMobileRows: boolean }) => {
   const fadeOpacities = ['', 'opacity-70', 'opacity-40', 'opacity-20'];
   const skeletonKeys = useMemo(() => Array.from({ length: 8 }, () => crypto.randomUUID()), []);
 
@@ -103,23 +103,28 @@ const FileListSkeleton = ({ viewMode }: { viewMode: 'list' | 'grid' }) => {
     <div className="w-full flex flex-col pt-1">
       {Array.from({ length: 8 }).map((_, i) => (
         <div
-          key={skeletonKeys[i]}          className={`flex items-center pl-4 pr-1 md:pl-1 md:pr-3 py-2 md:py-3 min-h-[64px] md:min-h-[44px] mb-1 ${i >= 5 ? fadeOpacities[i - 5] : ''}`}
+          key={skeletonKeys[i]}
+          className={`flex items-center py-2 min-h-[64px] mb-1 ${useMobileRows ? 'pl-4 pr-1' : 'pl-4 pr-1 md:pl-1 md:pr-3 md:py-3 md:min-h-[44px]'} ${i >= 5 ? fadeOpacities[i - 5] : ''}`}
         >
-          <div className="flex-1 flex items-center space-x-3 min-w-0 pr-2 md:pr-4">
-            <Skeleton className="h-10 w-10 md:h-8 md:w-8 shrink-0" />
+          <div className={`flex-1 flex items-center space-x-3 min-w-0 ${useMobileRows ? 'pr-2' : 'pr-2 md:pr-4'}`}>
+            <Skeleton className={`shrink-0 ${useMobileRows ? 'h-10 w-10' : 'h-10 w-10 md:h-8 md:w-8'}`} />
             <div className="flex flex-col pl-1 min-w-0 w-full space-y-1.5">
               <Skeleton className={`h-4 rounded ${i % 3 === 0 ? 'w-[40%]' : i % 2 === 0 ? 'w-[60%]' : 'w-[50%]'}`} />
-              <Skeleton className={`h-3 rounded lg:hidden ${i % 2 === 0 ? 'w-[30%]' : 'w-[40%]'}`} />
+              <Skeleton className={`h-3 rounded ${useMobileRows ? '' : 'lg:hidden'} ${i % 2 === 0 ? 'w-[30%]' : 'w-[40%]'}`} />
             </div>
           </div>
-          
-          <div className="w-24 md:w-32 hidden lg:flex justify-end">
-            <Skeleton className="h-4 w-12 rounded" />
-          </div>
-          
-          <div className="w-32 md:w-48 hidden lg:flex justify-end">
-            <Skeleton className="h-4 w-24 rounded" />
-          </div>
+
+          {!useMobileRows && (
+            <>
+              <div className="w-24 md:w-32 hidden lg:flex justify-end">
+                <Skeleton className="h-4 w-12 rounded" />
+              </div>
+
+              <div className="w-32 md:w-48 hidden lg:flex justify-end">
+                <Skeleton className="h-4 w-24 rounded" />
+              </div>
+            </>
+          )}
         </div>
       ))}
     </div>
@@ -172,9 +177,7 @@ export default function HomeFileList({
   onToggleSearchCaseSensitive,
 }: HomeFileListProps) {
   const isSearchActive = searchQuery !== "";
-  const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
-  const isMobileViewport = useMobileViewport();
-  const useMobileLayout = isTouchDevice || isMobileViewport;
+  const { isMobile, useMobileRows } = useViewportLayout();
   const { viewMode } = usePreferences();
   // Swipe-to-go-back state
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null);
@@ -210,6 +213,8 @@ export default function HomeFileList({
     handleTouchMove,
     handleItemClick,
     handleItemDoubleClick,
+    handleContextMenu,
+    handlePointerDown,
     transitioningFolder,
     setTransitioningFolder,
   } = useFileInteraction({
@@ -218,7 +223,6 @@ export default function HomeFileList({
     onFileContextMenu,
     selectedItems,
     isSelectionMode,
-    isTouchDevice: useMobileLayout,
     onLongPressPreview: handleLongPressPreview,
   });
 
@@ -251,8 +255,8 @@ export default function HomeFileList({
   }, [currentPath, scrollElement, searchQuery]);
 
   useEffect(() => {
-    if (scrollElement && isMobileViewport) scrollElement.scrollTop = 0;
-  }, [isSearchOpen, isMobileViewport, scrollElement]);
+    if (scrollElement && isMobile) scrollElement.scrollTop = 0;
+  }, [isSearchOpen, isMobile, scrollElement]);
 
   // Swipe-to-go-back: touch handlers on the scroll container
   const MIN_SWIPE_DISTANCE = 80;
@@ -295,11 +299,11 @@ export default function HomeFileList({
   const rowVirtualizer = useVirtualizer({
     count: displayItems?.items?.length ?? 0,
     getScrollElement: () => scrollElement,
-    estimateSize: () => (isMobileViewport || isTouchDevice) ? 68 : 48,
+    estimateSize: () => useMobileRows ? 68 : 48,
     // List items are absolutely positioned inside a virtual wrapper that starts at
     // the top of the scroller. paddingStart supplies the mobile chrome offset
     // once, without adding a second in-flow spacer to virtualized list mode.
-    paddingStart: isMobileViewport && viewMode === 'list' ? (mobileChromeHeight || 144) : 0,
+    paddingStart: isMobile && viewMode === 'list' ? (mobileChromeHeight || 144) : 0,
     overscan: 5,
   });
 
@@ -307,6 +311,8 @@ export default function HomeFileList({
     <div
       ref={setScrollElement}
       data-file-list-scroller
+      onContextMenu={handleContextMenu}
+      onPointerDown={handlePointerDown}
       onTouchStart={handleSwipeStart}
       onTouchMove={handleSwipeMove}
       onTouchEnd={handleSwipeEnd}
@@ -325,7 +331,7 @@ export default function HomeFileList({
         <div className="absolute inset-0 z-10 pointer-events-none p-0 md:p-3">
           <div className="bg-background/50 rounded-lg">
             <div className="md:hidden" style={{ height: mobileChromeHeight || 144 }} aria-hidden="true" />
-            <FileListSkeleton viewMode={viewMode} />
+            <FileListSkeleton viewMode={viewMode} useMobileRows={useMobileRows} />
           </div>
         </div>
       )}
@@ -369,14 +375,15 @@ export default function HomeFileList({
                         index={index}
                         isSelected={isSelected}
                         isSelectionMode={isSelectionMode}
-                        isMobileViewport={isMobileViewport}
+                        useMobileRows={useMobileRows}
                         onSelectItem={onSelectItem}
                         isHidden={isHidden}
                         isCut={isCut}
                         isRecycleBin={isRecycleBin}
-                        isTouchDevice={isTouchDevice}
                         transitioningFolder={transitioningFolder}
                         handleItemClick={handleItemClick}
+                        handleContextMenu={handleContextMenu}
+                        handlePointerDown={handlePointerDown}
                         handleItemDoubleClick={handleItemDoubleClick}
                         handleTouchStart={handleTouchStart}
                         handleTouchEnd={handleTouchEnd}
@@ -432,7 +439,7 @@ export default function HomeFileList({
                           width: '100%',
                           transform: `translateY(${String(virtualRow.start)}px)`,
                         }}
-                        className={useMobileLayout ? undefined : "pb-1"}
+                        className={useMobileRows ? undefined : "pb-1"}
                       >
                         <FileListItem
                           key={file.name}
@@ -440,14 +447,15 @@ export default function HomeFileList({
                           index={index}
                           isSelected={isSelected}
                           isSelectionMode={isSelectionMode}
-                          isMobileViewport={isMobileViewport}
+                          useMobileRows={useMobileRows}
                           onSelectItem={onSelectItem}
                           isHidden={isHidden}
                           isCut={isCut}
                           isRecycleBin={isRecycleBin}
-                          isTouchDevice={isTouchDevice}
                           transitioningFolder={transitioningFolder}
                           handleItemClick={handleItemClick}
+                          handleContextMenu={handleContextMenu}
+                          handlePointerDown={handlePointerDown}
                           handleItemDoubleClick={handleItemDoubleClick}
                           handleTouchStart={handleTouchStart}
                           handleTouchEnd={handleTouchEnd}
@@ -583,33 +591,31 @@ export default function HomeFileList({
         )}
       </div>
 
-      {useMobileLayout ? (
-        fileListContainer
-      ) : (
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div className="flex-1 min-h-0 flex flex-col">
             {fileListContainer}
-          </ContextMenuTrigger>
-          <ContextMenuContent className="w-64">
-            <ContextMenuItem onClick={(e) => { e.stopPropagation(); onCreateFolder(); }} disabled={isRecycleBin}>
-              <Folder className="mr-2 h-4 w-4" />
-              New Folder
-            </ContextMenuItem>
-            <ContextMenuItem 
-              onClick={(e) => { e.stopPropagation(); onPaste(); }} 
-              disabled={clipboardItemsCount === 0 || (clipboardOperation === 'cut' && clipboardSourceDir === currentPath) || isRecycleBin}
-            >
-              <Clipboard className="mr-2 h-4 w-4" />
-              Paste
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(undefined, true); }}>
-              <Info className="mr-2 h-4 w-4" />
-              Info
-            </ContextMenuItem>
-          </ContextMenuContent>
-        </ContextMenu>
-      )}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-64">
+          <ContextMenuItem onClick={(e) => { e.stopPropagation(); onCreateFolder(); }} disabled={isRecycleBin}>
+            <Folder className="mr-2 h-4 w-4" />
+            New Folder
+          </ContextMenuItem>
+          <ContextMenuItem
+            onClick={(e) => { e.stopPropagation(); onPaste(); }}
+            disabled={clipboardItemsCount === 0 || (clipboardOperation === 'cut' && clipboardSourceDir === currentPath) || isRecycleBin}
+          >
+            <Clipboard className="mr-2 h-4 w-4" />
+            Paste
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(undefined, true); }}>
+            <Info className="mr-2 h-4 w-4" />
+            Info
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
 
       {/* Long-press preview overlay (mobile selection mode) */}
       <LongPressPreviewModal

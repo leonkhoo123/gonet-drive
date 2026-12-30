@@ -32,7 +32,7 @@ import { useHomeKeyboardShortcuts } from "@/hooks/useHomeKeyboardShortcuts";
 import { MobileClipboardToast } from "@/components/home/MobileClipboardToast";
 import { MobileFloatingActionButton } from "@/components/home/MobileFloatingActionButton";
 import { usePinnedFolders } from "@/hooks/usePinnedFolders";
-import { useMobileViewport } from "@/hooks/useMobileViewport";
+import { useViewportLayout } from "@/hooks/useViewportLayout";
 import { isVirtualRecycleBinPath, joinFilePath } from "@/components/file-browser/paths";
 import type { FileActionAccessPolicy } from "@/hooks/useFileManager/fileActionPolicy";
 
@@ -142,7 +142,8 @@ export default function HomePage() {
     toggleEditMode: togglePinnedEditMode,
   } = usePinnedFolders();
 
-  const isMobileViewport = useMobileViewport();
+  const { tier, isMobile, useMobileRows } = useViewportLayout();
+  const handleSelectAllForViewport = useMobileRows ? handleToggleSelectAll : handleSelectAll;
   const visibleItemNames = (visibleItems?.items ?? []).map(item => item.name);
   const visibleCount = visibleItemNames.length;
   const allVisibleSelected = visibleCount > 0 && visibleItemNames.every(name => selectedItems.has(name));
@@ -169,9 +170,13 @@ export default function HomePage() {
     isScrolled,
     chromeHeight,
     setChromeHeight,
-  } = useMobileScrollState(`${isMobileViewport ? "mobile" : "desktop"}\u0000${currentPath}\u0000${searchQuery}\u0000${isSearchOpen ? "open" : "closed"}`);
+  } = useMobileScrollState(`${tier}\u0000${currentPath}\u0000${searchQuery}\u0000${isSearchOpen ? "open" : "closed"}`);
 
   const selectedItemName = selectedItems.size === 1 ? [...selectedItems][0] : null;
+  const selectedItem = selectedItemName
+    ? (items?.items ?? []).find(i => i.name === selectedItemName)
+    : undefined;
+  const selectedItemType = selectedItem?.type ?? null;
   const selectedFolderItem = selectedItemName
     ? (items?.items ?? []).find(i => i.name === selectedItemName && i.type === 'dir')
     : null;
@@ -202,7 +207,7 @@ export default function HomePage() {
 
   useHomeKeyboardShortcuts({
     handleRefresh,
-    handleSelectAll,
+    handleSelectAll: handleSelectAllForViewport,
     handleCopy,
     handleCut,
     handlePaste,
@@ -248,7 +253,7 @@ export default function HomePage() {
           }
           handleClearSelection();
         }}>
-          {isMobileViewport && !isSidebarOpen && <HomeMobileBrowserChrome
+          {isMobile && !isSidebarOpen && <HomeMobileBrowserChrome
             currentPath={currentPath}
             serverName={healthData?.service_name}
             isFolderEmpty={!items?.items || items.items.length === 0}
@@ -285,7 +290,7 @@ export default function HomePage() {
             onChromeHeightChange={setChromeHeight}
           />}
 
-          {!isMobileViewport && <div className="hidden md:block">
+          {!isMobile && <div className="hidden md:block">
             <HomeBreadcrumb
               currentPath={currentPath}
               onToggleSidebar={toggleSidebar}
@@ -298,7 +303,7 @@ export default function HomePage() {
             />
           </div>}
 
-          {!isMobileViewport && <div className="hidden md:block">
+          {!isMobile && <div className="hidden md:block">
             <HomeToolbar
               currentPath={currentPath}
               selectedItemsSize={selectedItems.size}
@@ -307,7 +312,7 @@ export default function HomePage() {
               clipboardSourceDir={clipboardItems.sourceDir}
               isFolderEmpty={!items?.items || items.items.length === 0}
               onBack={handleBack}
-              onSelectAll={handleSelectAll}
+              onSelectAll={handleSelectAllForViewport}
               onCut={handleCut}
               onCopy={handleCopy}
               onPaste={() => { void handlePaste(); }}
@@ -325,6 +330,10 @@ export default function HomePage() {
               onPinFolder={(path: string) => { void pinFolder(path); }}
               onUnpinFolder={(path: string) => { void unpinFolder(path); }}
               onSearchOpen={handleSearchOpen}
+              onProperties={(name, isCurrentDir) => { void handleProperties(name, isCurrentDir); }}
+              onShare={(name, isCurrentDir, isFile) => { handleShare(name, isCurrentDir, isFile); }}
+              selectedItemName={selectedItemName}
+              selectedItemType={selectedItemType}
             />
           </div>}
 
@@ -333,11 +342,11 @@ export default function HomePage() {
             error={error}
             items={visibleItems}
             selectedItems={selectedItems}
-            isSelectionMode={isMobileViewport ? isSelectionMode : false}
+            isSelectionMode={useMobileRows ? isSelectionMode : false}
             onSelectItem={handleSelectItem}
             scrollElement={scrollElement}
             setScrollElement={setScrollElement}
-            mobileChromeHeight={isMobileViewport ? chromeHeight : 0}
+            mobileChromeHeight={isMobile ? chromeHeight : 0}
             onRefresh={() => { void handleRefresh(); }}
             onFileClick={handleFileClick}
             onFileContextMenu={handleFileContextMenu}
@@ -374,7 +383,7 @@ export default function HomePage() {
             onToggleSearchCaseSensitive={toggleCaseSensitive}
           />
 
-          {isMobileViewport && !isSidebarOpen && isSelectionMode && (
+          {isMobile && !isSidebarOpen && isSelectionMode && (
             <MobileSelectionActions
               mode="owner"
               selectedCount={selectedItems.size}
@@ -403,11 +412,11 @@ export default function HomePage() {
           )}
         </div>
 
-        {!(isMobileViewport && !isSidebarOpen && (clipboardItems.items.length > 0 || isSelectionMode)) && (
+        {!(isMobile && !isSidebarOpen && (clipboardItems.items.length > 0 || isSelectionMode)) && (
           <OperationQueueProgress />
         )}
 
-        {isMobileViewport && !isSidebarOpen && (
+        {isMobile && !isSidebarOpen && (
           <MobileClipboardToast
             clipboardItemsCount={clipboardItems.items.length}
             operation={clipboardItems.operation}
@@ -420,7 +429,7 @@ export default function HomePage() {
           />
         )}
 
-        {isMobileViewport && !isRecycleBin && (
+        {isMobile && !isRecycleBin && (
           <MobileFloatingActionButton
             isHidden={clipboardItems.items.length > 0 || isSelectionMode || isSidebarOpen}
             isRecycleBin={isRecycleBin}

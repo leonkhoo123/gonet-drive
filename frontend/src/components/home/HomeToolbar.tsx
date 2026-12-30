@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckSquare, Scissors, Copy, Clipboard, Pencil, Trash2, Plus, RefreshCcw, FolderPlus, Upload, FolderUp, Download, LayoutGrid, List, Pin, PinOff, Search } from "lucide-react";
+import { ArrowLeft, CheckSquare, Scissors, Copy, Clipboard, Pencil, Trash2, Plus, RefreshCcw, FolderPlus, Upload, FolderUp, Download, LayoutGrid, List, Pin, PinOff, Search, Info, MoreHorizontal, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRef } from "react";
 import {
@@ -35,6 +35,10 @@ interface HomeToolbarProps {
   onPinFolder: (path: string) => void;
   onUnpinFolder: (path: string) => void;
   onSearchOpen: () => void;
+  onProperties?: (fileName?: string, isCurrentDir?: boolean) => void;
+  onShare?: (fileName?: string, isCurrentDir?: boolean, isFile?: boolean) => void;
+  selectedItemName?: string | null;
+  selectedItemType?: "file" | "dir" | null;
 }
 
 export default function HomeToolbar({
@@ -63,12 +67,28 @@ export default function HomeToolbar({
   onPinFolder,
   onUnpinFolder,
   onSearchOpen,
+  onProperties,
+  onShare,
+  selectedItemName = null,
+  selectedItemType = null,
 }: HomeToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const { viewMode, setViewMode } = usePreferences();
 
   const isRecycleBin = currentPath === '/.cloud_delete' || currentPath.startsWith('/.cloud_delete/');
+  const showSelectedShare =
+    selectedItemsSize === 1 &&
+    !!selectedItemName &&
+    !!onShare &&
+    !isRecycleBin &&
+    !isRecycleBinSelected &&
+    selectedItemName !== ".cloud_delete";
+  const showFolderShare =
+    selectedItemsSize === 0 &&
+    currentPath !== "/" &&
+    !isRecycleBin &&
+    !!onShare;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     try {
@@ -198,6 +218,49 @@ export default function HomeToolbar({
       <Button variant="ghost" size="sm" onClick={onRefresh} className="h-8 w-8 p-0 text-muted-foreground" title="Refresh">
         <RefreshCcw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
       </Button>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 w-8 p-0 text-muted-foreground"
+            aria-label="More actions"
+            title="More actions"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {selectedItemsSize > 0 ? (
+            <>
+              <DropdownMenuItem onClick={() => { onProperties?.(selectedItemName ?? undefined); }}>
+                <Info className="mr-2 h-4 w-4" />
+                <span>Info</span>
+              </DropdownMenuItem>
+              {showSelectedShare && (
+                <DropdownMenuItem onClick={() => { onShare(selectedItemName, false, selectedItemType ? selectedItemType === "file" : undefined); }}>
+                  <Share2 className="mr-2 h-4 w-4" />
+                  <span>Share</span>
+                </DropdownMenuItem>
+              )}
+            </>
+          ) : (
+            <>
+              <DropdownMenuItem onClick={() => { onProperties?.(undefined, true); }}>
+                <Info className="mr-2 h-4 w-4" />
+                <span>Folder info</span>
+              </DropdownMenuItem>
+              {showFolderShare && (
+                <DropdownMenuItem onClick={() => { onShare(undefined, true, false); }}>
+                  <Share2 className="mr-2 h-4 w-4" />
+                  <span>Share this folder</span>
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

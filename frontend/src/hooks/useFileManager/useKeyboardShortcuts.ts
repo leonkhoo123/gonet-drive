@@ -9,7 +9,6 @@ export function useKeyboardShortcuts({
   setLastSelectedIndex,
   selectionAnchorIndex,
   setSelectionAnchorIndex,
-  handleSelectAll,
   handleClearSelection,
   handleDelete,
   handleFileDoubleClick
@@ -21,7 +20,6 @@ export function useKeyboardShortcuts({
   setLastSelectedIndex: (index: number | null) => void;
   selectionAnchorIndex: number | null;
   setSelectionAnchorIndex: (index: number | null) => void;
-  handleSelectAll: () => void;
   handleClearSelection: () => void;
   handleDelete: () => void;
   handleFileDoubleClick: (fileInfo: FileInterface) => void;
@@ -44,19 +42,13 @@ export function useKeyboardShortcuts({
       const isEnter = e.key === 'Enter';
       const isDelete = e.key === 'Delete';
       const isEscape = e.key === 'Escape';
-      const isA = e.key.toLowerCase() === 'a';
-      
-      if (!isArrowUp && !isArrowDown && !isEnter && !isDelete && !isEscape && !isA) {
+
+      if (!isArrowUp && !isArrowDown && !isEnter && !isDelete && !isEscape) {
         return;
       }
 
-      // Ctrl+A / Cmd+A
-      if (isA && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        handleSelectAll();
-        return;
-      }
-
+      // Ctrl+A / Cmd+A is handled once by the page-level keyboard hook with
+      // viewport-aware select-all semantics.
       if (isEscape) {
         e.preventDefault();
         handleClearSelection();
@@ -124,5 +116,5 @@ export function useKeyboardShortcuts({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => { window.removeEventListener('keydown', handleKeyDown); };
-  }, [items, lastSelectedIndex, selectionAnchorIndex, selectedItems, handleSelectAll, handleClearSelection, handleDelete, handleFileDoubleClick, setSelectedItems, setSelectionAnchorIndex, setLastSelectedIndex]);
+  }, [items, lastSelectedIndex, selectionAnchorIndex, selectedItems, handleClearSelection, handleDelete, handleFileDoubleClick, setSelectedItems, setSelectionAnchorIndex, setLastSelectedIndex]);
 }

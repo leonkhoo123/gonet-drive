@@ -21,17 +21,17 @@ import {
 import { Clipboard, Info } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useFileDragAndDrop } from "@/hooks/useFileManager/useFileDragAndDrop";
-import { useFileInteraction } from "@/hooks/useFileManager/useFileInteraction";
+import { useFileInteraction, type InputModality } from "@/hooks/useFileManager/useFileInteraction";
 import { ShareFileListItem } from "./ShareFileListItem";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePreferences } from "@/context/PreferencesContext";
 import { LongPressPreviewModal } from "@/components/custom/LongPressPreviewModal";
 import FileSearchBar from "@/components/home/FileSearchBar";
-import { useMobileViewport } from "@/hooks/useMobileViewport";
+import { useViewportLayout } from "@/hooks/useViewportLayout";
 import { isShareRecycleBin } from "./shareAccess";
 import { joinFilePath } from "@/components/file-browser/paths";
 
-const FileListSkeleton = ({ viewMode }: { viewMode: 'list' | 'grid' }) => {
+const FileListSkeleton = ({ viewMode, useMobileRows }: { viewMode: 'list' | 'grid'; useMobileRows: boolean }) => {
   const fadeOpacities = ['', 'opacity-70', 'opacity-40', 'opacity-20'];
   const skeletonKeys = useMemo(() => Array.from({ length: 8 }, () => crypto.randomUUID()), []);
 
@@ -58,23 +58,27 @@ const FileListSkeleton = ({ viewMode }: { viewMode: 'list' | 'grid' }) => {
       {Array.from({ length: 8 }).map((_, i) => (
         <div
           key={skeletonKeys[i]}
-          className={`flex items-center pl-4 pr-1 md:pl-1 md:pr-3 py-2 md:py-3 min-h-[64px] md:min-h-[44px] mb-1 ${i >= 5 ? fadeOpacities[i - 5] : ''}`}
+          className={`flex items-center py-2 min-h-[64px] mb-1 ${useMobileRows ? 'pl-4 pr-1' : 'pl-4 pr-1 md:pl-1 md:pr-3 md:py-3 md:min-h-[44px]'} ${i >= 5 ? fadeOpacities[i - 5] : ''}`}
         >
-          <div className="flex-1 flex items-center space-x-3 min-w-0 pr-2 md:pr-4">
-            <Skeleton className="h-10 w-10 md:h-8 md:w-8 shrink-0" />
+          <div className={`flex-1 flex items-center space-x-3 min-w-0 ${useMobileRows ? 'pr-2' : 'pr-2 md:pr-4'}`}>
+            <Skeleton className={`shrink-0 ${useMobileRows ? 'h-10 w-10' : 'h-10 w-10 md:h-8 md:w-8'}`} />
             <div className="flex flex-col pl-1 min-w-0 w-full space-y-1.5">
               <Skeleton className={`h-4 rounded ${i % 3 === 0 ? 'w-[40%]' : i % 2 === 0 ? 'w-[60%]' : 'w-[50%]'}`} />
-              <Skeleton className={`h-3 rounded lg:hidden ${i % 2 === 0 ? 'w-[30%]' : 'w-[40%]'}`} />
+              <Skeleton className={`h-3 rounded ${useMobileRows ? '' : 'lg:hidden'} ${i % 2 === 0 ? 'w-[30%]' : 'w-[40%]'}`} />
             </div>
           </div>
           
-          <div className="w-24 md:w-32 hidden lg:flex justify-end">
-            <Skeleton className="h-4 w-12 rounded" />
-          </div>
-          
-          <div className="w-32 md:w-48 hidden lg:flex justify-end">
-            <Skeleton className="h-4 w-24 rounded" />
-          </div>
+          {!useMobileRows && (
+            <>
+              <div className="w-24 md:w-32 hidden lg:flex justify-end">
+                <Skeleton className="h-4 w-12 rounded" />
+              </div>
+
+              <div className="w-32 md:w-48 hidden lg:flex justify-end">
+                <Skeleton className="h-4 w-24 rounded" />
+              </div>
+            </>
+          )}
         </div>
       ))}
     </div>
@@ -94,7 +98,7 @@ interface ShareFileListProps {
   setScrollElement: React.Dispatch<React.SetStateAction<HTMLDivElement | null>>;
   mobileChromeHeight: number;
   onRefresh: () => void;
-  onFileClick: (fileInfo: FileInterface, index: number, event: React.MouseEvent) => void;
+  onFileClick: (fileInfo: FileInterface, index: number, event: React.MouseEvent, modality: InputModality) => void;
   onFileDoubleClick: (fileInfo: FileInterface) => void;
   onFileContextMenu: (fileInfo: FileInterface, index: number) => void;
   onCut: () => void;
@@ -175,9 +179,7 @@ export default function ShareFileList({
   onToggleSearchCaseSensitive,
 }: ShareFileListProps) {
   const isSearchActive = searchQuery !== "";
-  const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
-  const isMobileViewport = useMobileViewport();
-  const useMobileLayout = isTouchDevice || isMobileViewport;
+  const { isMobile, useMobileRows } = useViewportLayout();
   const { viewMode } = usePreferences();
   // Swipe-to-go-back state
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null);
@@ -200,7 +202,8 @@ export default function ShareFileList({
     }
   }, [accessDenied]);
 
-  const dragAuthority = useMobileLayout ? (mobileAuthority ?? authority) : authority;
+  const dragAuthority = useMobileRows ? (mobileAuthority ?? authority) : authority;
+  const listAuthority = dragAuthority;
   const {
     isDragging,
     handleDragEnter,
@@ -215,6 +218,8 @@ export default function ShareFileList({
     handleTouchMove,
     handleItemClick,
     handleItemDoubleClick,
+    handleContextMenu,
+    handlePointerDown,
     transitioningFolder,
     setTransitioningFolder,
   } = useFileInteraction({
@@ -223,7 +228,6 @@ export default function ShareFileList({
     onFileContextMenu,
     selectedItems,
     isSelectionMode,
-    isTouchDevice: useMobileLayout,
     onLongPressPreview: handleLongPressPreview,
   });
 
@@ -255,8 +259,8 @@ export default function ShareFileList({
   }, [currentPath, scrollElement, searchQuery]);
 
   useEffect(() => {
-    if (scrollElement && isMobileViewport) scrollElement.scrollTop = 0;
-  }, [isSearchOpen, isMobileViewport, scrollElement]);
+    if (scrollElement && isMobile) scrollElement.scrollTop = 0;
+  }, [isSearchOpen, isMobile, scrollElement]);
 
   // Swipe-to-go-back: touch handlers on the scroll container
   const MIN_SWIPE_DISTANCE = 80;
@@ -300,6 +304,8 @@ export default function ShareFileList({
     <div
       ref={setScrollElement}
       data-file-list-scroller
+      onContextMenu={handleContextMenu}
+      onPointerDown={handlePointerDown}
       onTouchStart={handleSwipeStart}
       onTouchMove={handleSwipeMove}
       onTouchEnd={handleSwipeEnd}
@@ -312,7 +318,7 @@ export default function ShareFileList({
         }`}
       >
         <div className="md:hidden" style={{ height: mobileChromeHeight || 144 }} aria-hidden="true" />
-        <FileListSkeleton viewMode={viewMode} />
+        <FileListSkeleton viewMode={viewMode} useMobileRows={useMobileRows} />
       </div>
 
       {/* Content Layer */}
@@ -365,22 +371,23 @@ export default function ShareFileList({
                         index={index}
                         isSelected={isSelected}
                         isSelectionMode={isSelectionMode}
-                        isMobileViewport={isMobileViewport}
+                        useMobileRows={useMobileRows}
                         onSelectItem={onSelectItem}
                         isHidden={isHidden}
                         isCut={isCut}
                         isRecycleBin={isRecycleBin}
-                        isTouchDevice={useMobileLayout}
                         transitioningFolder={transitioningFolder}
                         handleItemClick={handleItemClick}
+                        handleContextMenu={handleContextMenu}
+                        handlePointerDown={handlePointerDown}
                         handleItemDoubleClick={handleItemDoubleClick}
                         handleTouchStart={handleTouchStart}
                         handleTouchEnd={handleTouchEnd}
                         handleTouchMove={handleTouchMove}
                         onRename={() => { onRename(file.name); }}
                         onDelete={() => { onDelete(file.name); }}
-                        onDownload={() => { onDownload(file.name); }}
-                        onProperties={() => { onProperties(file.name); }}
+                        onDownload={(name) => { onDownload(name); }}
+                        onProperties={(name) => { onProperties(name); }}
                         onCut={onCut}
                         onCopy={onCopy}
                         onPaste={onPaste}
@@ -399,7 +406,7 @@ export default function ShareFileList({
                   })}
                 </div>
               ) : (
-                <div className={useMobileLayout ? undefined : "space-y-1"}>
+                <div className={useMobileRows ? undefined : "space-y-1"}>
                   {displayItems.items.map((file, index) => {
                     const isSelected = selectedItems.has(file.name);
                     const isHidden = file.name.startsWith('.');
@@ -413,22 +420,23 @@ export default function ShareFileList({
                         index={index}
                         isSelected={isSelected}
                         isSelectionMode={isSelectionMode}
-                        isMobileViewport={isMobileViewport}
+                        useMobileRows={useMobileRows}
                         onSelectItem={onSelectItem}
                         isHidden={isHidden}
                         isCut={isCut}
                         isRecycleBin={isRecycleBin}
-                        isTouchDevice={useMobileLayout}
                         transitioningFolder={transitioningFolder}
                         handleItemClick={handleItemClick}
+                        handleContextMenu={handleContextMenu}
+                        handlePointerDown={handlePointerDown}
                         handleItemDoubleClick={handleItemDoubleClick}
                         handleTouchStart={handleTouchStart}
                         handleTouchEnd={handleTouchEnd}
                         handleTouchMove={handleTouchMove}
                         onRename={() => { onRename(file.name); }}
                         onDelete={() => { onDelete(file.name); }}
-                        onDownload={() => { onDownload(file.name); }}
-                        onProperties={() => { onProperties(file.name); }}
+                        onDownload={(name) => { onDownload(name); }}
+                        onProperties={(name) => { onProperties(name); }}
                         onCut={onCut}
                         onCopy={onCopy}
                         onPaste={onPaste}
@@ -553,39 +561,37 @@ export default function ShareFileList({
         )}
       </div>
 
-      {useMobileLayout ? (
-        fileListContainer
-      ) : (
-        <ContextMenu>
-          <ContextMenuTrigger asChild>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div className="flex-1 min-h-0 flex flex-col">
             {fileListContainer}
-          </ContextMenuTrigger>
-          <ContextMenuContent className="w-64">
-            {authority === 'modify' && !accessDenied && (
-              <ContextMenuItem onClick={(e) => { e.stopPropagation(); onCreateFolder(); }} disabled={isRecycleBin || items?.is_single_file}>
-                <Folder className="mr-2 h-4 w-4" />
-                New Folder
-              </ContextMenuItem>
-            )}
-            {authority === 'modify' && !accessDenied && (
-              <ContextMenuItem
-                onClick={(e) => { e.stopPropagation(); onPaste(); }} 
-                disabled={clipboardItemsCount === 0 || (clipboardOperation === 'cut' && clipboardSourceDir === currentPath) || isRecycleBin || items?.is_single_file}
-              >
-                <Clipboard className="mr-2 h-4 w-4" />
-                Paste
-              </ContextMenuItem>
-            )}
-            {authority === 'modify' && !accessDenied && <ContextMenuSeparator />}
-            {!accessDenied && (
-              <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(undefined, true); }} disabled={items?.is_single_file}>
-                <Info className="mr-2 h-4 w-4" />
-                Info
-              </ContextMenuItem>
-            )}
-          </ContextMenuContent>
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent className="w-64">
+          {listAuthority === 'modify' && !accessDenied && (
+            <ContextMenuItem onClick={(e) => { e.stopPropagation(); onCreateFolder(); }} disabled={isRecycleBin || items?.is_single_file}>
+              <Folder className="mr-2 h-4 w-4" />
+              New Folder
+            </ContextMenuItem>
+          )}
+          {listAuthority === 'modify' && !accessDenied && (
+            <ContextMenuItem
+              onClick={(e) => { e.stopPropagation(); onPaste(); }}
+              disabled={clipboardItemsCount === 0 || (clipboardOperation === 'cut' && clipboardSourceDir === currentPath) || isRecycleBin || items?.is_single_file}
+            >
+              <Clipboard className="mr-2 h-4 w-4" />
+              Paste
+            </ContextMenuItem>
+          )}
+          {listAuthority === 'modify' && !accessDenied && <ContextMenuSeparator />}
+          {!accessDenied && (
+            <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(undefined, true); }} disabled={items?.is_single_file}>
+              <Info className="mr-2 h-4 w-4" />
+              Info
+            </ContextMenuItem>
+          )}
+        </ContextMenuContent>
       </ContextMenu>
-    )}
 
     {/* Long-press preview overlay (mobile selection mode) */}
     <LongPressPreviewModal

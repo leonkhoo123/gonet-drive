@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckSquare, Scissors, Copy, Clipboard, Pencil, Trash2, Plus, RefreshCcw, FolderPlus, Upload, FolderUp, Download, Search } from "lucide-react";
+import { ArrowLeft, CheckSquare, Scissors, Copy, Clipboard, Pencil, Trash2, Plus, RefreshCcw, FolderPlus, Upload, FolderUp, Download, Search, Info, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRef } from "react";
 import {
@@ -37,6 +37,8 @@ interface ShareToolbarProps {
   authority: string;
   isRefreshing?: boolean;
   onSearchOpen: () => void;
+  onProperties?: (fileName?: string, isCurrentDir?: boolean) => void;
+  selectedItemName?: string | null;
 }
 
 export default function ShareToolbar({
@@ -66,6 +68,8 @@ export default function ShareToolbar({
   authority,
   isRefreshing = false,
   onSearchOpen,
+  onProperties,
+  selectedItemName = null,
 }: ShareToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -178,6 +182,35 @@ export default function ShareToolbar({
       <Button variant="ghost" size="sm" onClick={onRefresh} className="h-8 w-8 p-0 text-muted-foreground" title="Refresh">
         <RefreshCcw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
       </Button>
+
+      {!isAccessDenied && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-8 p-0 text-muted-foreground"
+              aria-label="More actions"
+              title="More actions"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {selectedItemsSize > 0 ? (
+              <DropdownMenuItem onClick={() => { onProperties?.(selectedItemName ?? undefined); }}>
+                <Info className="mr-2 h-4 w-4" />
+                <span>Info</span>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => { onProperties?.(undefined, true); }} disabled={isSingleFile}>
+                <Info className="mr-2 h-4 w-4" />
+                <span>Folder info</span>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }

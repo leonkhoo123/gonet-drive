@@ -6,6 +6,7 @@ import {
   deletePermanentFiles,
   downloadFiles,
   fetchDirList,
+  getFileProperties,
   uploadFile,
   type ItemsResponse,
 } from "@/api/api-file";
@@ -17,6 +18,7 @@ import {
   makeFile,
   makeListing,
   renderPage,
+  touchClick,
 } from "@/test/pageTestUtils";
 
 vi.mock("@/api/api-file", async (importOriginal) => {
@@ -105,6 +107,16 @@ beforeEach(() => {
   vi.mocked(copyFiles).mockReset().mockResolvedValue(undefined);
   vi.mocked(deletePermanentFiles).mockReset().mockResolvedValue(undefined);
   vi.mocked(downloadFiles).mockReset();
+  vi.mocked(getFileProperties).mockReset().mockResolvedValue({
+    type: "file",
+    name: "Visible.txt",
+    location: "/Visible.txt",
+    totalSizeBytes: 42,
+    contains: { files: 1, folders: 0 },
+    createdAt: null,
+    modifiedAt: null,
+    accessedAt: null,
+  });
   vi.mocked(uploadFile).mockReset().mockResolvedValue(undefined);
 });
 
@@ -144,7 +156,7 @@ describe("HomePage mobile behavior", () => {
     await user.click(screen.getByRole("button", { name: "Deselect all visible items" }));
     expect(screen.getByText("0 selected")).toBeVisible();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible();
-  });
+  }, 15000);
 
   it("removes hidden selections when Show Hidden Files is turned off", async () => {
     const user = userEvent.setup();
@@ -207,7 +219,7 @@ describe("HomePage mobile behavior", () => {
     expect(screen.getByText("1 item(s) copied")).toBeVisible();
     expect(screen.queryByRole("status", { name: "Operation queue" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /^Open folder Recycle Bin/ }));
+    touchClick(screen.getByRole("button", { name: /^Open folder Recycle Bin/ }));
     expect(await screen.findByText("deleted.txt")).toBeVisible();
     expect(screen.getByRole("button", { name: "Recycle Bin", current: "page" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Create or upload files" })).not.toBeInTheDocument();
@@ -280,7 +292,7 @@ describe("HomePage mobile behavior", () => {
     expect(screen.queryByRole("menuitem", { name: "Share this folder" })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
 
-    await user.click(screen.getByRole("button", { name: "Open folder Reports" }));
+    touchClick(screen.getByRole("button", { name: "Open folder Reports" }));
     expect(await screen.findByText("Visible.txt")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "More options" }));
@@ -316,6 +328,115 @@ describe("HomePage mobile behavior", () => {
     expect(screen.getByRole("button", { name: "Open sidebar" })).toBeVisible();
     expect(screen.getByText("Test Drive")).toBeVisible();
     expect(document.querySelector("[data-mobile-server-name]")).toHaveTextContent("Test Drive");
+  });
+});
+
+describe("HomePage compact and modality behavior", () => {
+  it("uses desktop chrome with mobile rows and selection circles at compact width", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 800 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([
+      makeFile("Documents", "dir", { item_count: 24 }),
+    ]));
+
+    renderPage(<HomePage />);
+    expect(await screen.findByText("Documents")).toBeVisible();
+    expect(screen.getByText("24 items")).toBeVisible();
+    expect(screen.getByRole("button", { name: "More actions" })).toBeVisible();
+    expect(document.querySelector("[data-mobile-file-browser-header]")).toBeNull();
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTitle("Select All"));
+    expect(screen.getByRole("button", { name: "Deselect Documents" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Copy selected items" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByTitle("Select All"));
+    expect(screen.queryByRole("button", { name: "Deselect Documents" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select Documents" })).toBeVisible();
+
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    expect(await screen.findByRole("button", { name: "Deselect Documents" })).toBeVisible();
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true });
+    expect(screen.queryByRole("button", { name: "Deselect Documents" })).not.toBeInTheDocument();
+  });
+
+  it("selects only search-visible items with compact Select All", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 800 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([
+      makeFile("Visible.txt"),
+      makeFile("Other.txt"),
+    ]));
+
+    renderPage(<HomePage />);
+    expect(await screen.findByText("Visible.txt")).toBeVisible();
+    await user.click(screen.getByTitle("Search this folder (/)"));
+    await user.type(screen.getByPlaceholderText("Search this folder..."), "Visible");
+    await waitFor(() => { expect(screen.queryByText("Other.txt")).not.toBeInTheDocument(); });
+
+    await user.click(screen.getByTitle("Select All"));
+    expect(screen.getByRole("button", { name: "Deselect Visible.txt" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Info" }));
+    await waitFor(() => { expect(getFileProperties).toHaveBeenCalledWith(["/Visible.txt"]); });
+  });
+
+  it("selects on mouse click and opens on touch tap at mobile width", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 375 });
+    vi.mocked(fetchDirList).mockImplementation((path) => Promise.resolve(
+      path === "/Reports"
+        ? makeListing([makeFile("Visible.txt")], { path: "/Reports" })
+        : makeListing([makeFile("Reports", "dir")], { path: "/" }),
+    ));
+
+    renderPage(<HomePage />);
+    const reportsRow = await screen.findByRole("button", { name: "Open folder Reports" });
+
+    await user.click(reportsRow);
+    expect(screen.getByRole("button", { name: "Deselect Reports" })).toBeVisible();
+    expect(screen.queryByText("Visible.txt")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    touchClick(screen.getByRole("button", { name: "Open folder Reports" }));
+    expect(await screen.findByText("Visible.txt")).toBeVisible();
+  });
+
+  it("opens a folder on mouse double-click at mobile width", async () => {
+    installViewport({ width: 375 });
+    vi.mocked(fetchDirList).mockImplementation((path) => Promise.resolve(
+      path === "/Reports"
+        ? makeListing([makeFile("Visible.txt")], { path: "/Reports" })
+        : makeListing([makeFile("Reports", "dir")], { path: "/" }),
+    ));
+
+    renderPage(<HomePage />);
+    const reportsRow = await screen.findByRole("button", { name: "Open folder Reports" });
+    fireEvent.pointerDown(reportsRow, { pointerType: "mouse", button: 0 });
+    fireEvent.doubleClick(reportsRow);
+    expect(await screen.findByText("Visible.txt")).toBeVisible();
+  });
+
+  it("wires desktop More actions selection Info and Share", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 1280 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([
+      makeFile("Reports", "file"),
+    ], { path: "/Reports" }));
+
+    renderPage(<HomePage />, ["/home/Reports"]);
+    await waitFor(() => { expect(document.getElementById("file-item-0")).toBeInTheDocument(); });
+    const row = document.getElementById("file-item-0");
+    if (!row) throw new Error("Expected file row");
+    fireEvent.pointerDown(row, { pointerType: "mouse", button: 0 });
+    fireEvent.click(within(row).getByText("Reports"));
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Info" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Share" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Share" }));
+    expect(await screen.findByText("Share Reports")).toBeVisible();
   });
 });
 

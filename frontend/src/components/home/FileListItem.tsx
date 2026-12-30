@@ -19,14 +19,15 @@ interface FileListItemProps {
   index: number;
   isSelected: boolean;
   isSelectionMode: boolean;
-  isMobileViewport: boolean;
+  useMobileRows: boolean;
   onSelectItem: (file: FileInterface, index: number) => void;
   isHidden: boolean;
   isCut: boolean;
   isRecycleBin: boolean;
-  isTouchDevice: boolean;
   transitioningFolder: string | null;
   handleItemClick: (file: FileInterface, index: number, e: React.MouseEvent) => void;
+  handleContextMenu: (event: React.MouseEvent) => void;
+  handlePointerDown: (event: React.PointerEvent, file?: FileInterface, index?: number) => void;
   handleItemDoubleClick: (file: FileInterface) => void;
   handleTouchStart: (file: FileInterface, index: number) => void;
   handleTouchEnd: () => void;
@@ -57,14 +58,15 @@ export const FileListItem = memo(function FileListItem({
   index,
   isSelected,
   isSelectionMode,
-  isMobileViewport,
+  useMobileRows,
   onSelectItem,
   isHidden,
   isCut,
   isRecycleBin,
-  isTouchDevice,
   transitioningFolder,
   handleItemClick,
+  handleContextMenu,
+  handlePointerDown,
   handleItemDoubleClick,
   handleTouchStart,
   handleTouchEnd,
@@ -105,10 +107,13 @@ export const FileListItem = memo(function FileListItem({
       viewMode={viewMode}
       isPinned={isFilePinned}
       onActivate={(event) => { handleItemClick(file, index, event); }}
+      onDoubleClick={() => { handleItemDoubleClick(file); }}
       onTouchStart={() => { handleTouchStart(file, index); }}
       onTouchEnd={handleTouchEnd}
       onTouchMove={handleTouchMove}
       onSelect={(event) => { event.stopPropagation(); onSelectItem(file, index); }}
+      onContextMenu={handleContextMenu}
+      onPointerDown={(event) => { handlePointerDown(event, file, index); }}
     />
   );
 
@@ -122,9 +127,8 @@ export const FileListItem = memo(function FileListItem({
         onTouchEnd={handleTouchEnd}
         onTouchMove={handleTouchMove}
         onTouchCancel={handleTouchEnd}
-        onContextMenu={(e) => {
-          if (window.matchMedia("(pointer: coarse)").matches) { e.preventDefault(); }
-        }}
+        onContextMenu={handleContextMenu}
+        onPointerDown={(e) => { handlePointerDown(e, file, index); }}
         className={`flex flex-col items-center p-3 cursor-pointer rounded-lg transition-all duration-75 ease-out select-none relative w-full h-full border [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] ${
           transitioningFolder === file.name
             ? 'bg-primary/30 border-primary/50'
@@ -190,11 +194,8 @@ export const FileListItem = memo(function FileListItem({
         onTouchEnd={handleTouchEnd}
         onTouchMove={handleTouchMove}
         onTouchCancel={handleTouchEnd}
-        onContextMenu={(e) => {
-          if (window.matchMedia("(pointer: coarse)").matches) {
-            e.preventDefault();
-          }
-        }}
+        onContextMenu={handleContextMenu}
+        onPointerDown={(e) => { handlePointerDown(e, file, index); }}
         className={`flex items-center pl-4 pr-1 md:pl-1 md:pr-3 py-2 md:py-3 cursor-pointer rounded-md transition-all duration-75 ease-out select-none min-h-[64px] md:min-h-[44px] [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] ${
           transitioningFolder === file.name
             ? 'bg-primary/30'
@@ -267,17 +268,7 @@ export const FileListItem = memo(function FileListItem({
     </div>
   );
 
-  const useMobileLayout = isTouchDevice || isMobileViewport;
-  const fileContent = useMobileLayout ? mobileFileContent : desktopFileContent;
-
-  if (useMobileLayout) {
-    return (
-      <div key={file.name}>
-        {fileContent}
-      </div>
-    );
-  }
-
+  const fileContent = useMobileRows ? mobileFileContent : desktopFileContent;
   const canOpen = file.type === "dir" || ["video", "photo", "music", "text_documents", "pdf"].includes(file.media_type ?? "");
 
   return (
@@ -287,7 +278,9 @@ export const FileListItem = memo(function FileListItem({
       }
     }}>
       <ContextMenuTrigger asChild>
-        {fileContent}
+        <div key={file.name} className={viewMode === 'grid' && !useMobileRows ? 'h-full w-full' : undefined}>
+          {fileContent}
+        </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-64">
         {canOpen && (
@@ -326,9 +319,9 @@ export const FileListItem = memo(function FileListItem({
           Delete
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onDownload(file.name); }} disabled={isRecycleBin || selectedItemsSize === 0 || hasSelectedDelete}>
+        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onDownload(selectedItemsSize === 1 ? file.name : undefined); }} disabled={isRecycleBin || selectedItemsSize === 0 || hasSelectedDelete}>
           <Download className="mr-2 h-4 w-4" />
-          {file.type === "dir" ? "Download All" : "Download"}
+          {selectedItemsSize > 1 ? "Download selected" : file.type === "dir" ? "Download All" : "Download"}
         </ContextMenuItem>
         {!isRecycleBin && file.type === 'dir' && selectedItemsSize <= 1 && (
           <ContextMenuItem
@@ -353,7 +346,7 @@ export const FileListItem = memo(function FileListItem({
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />
-        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(file.name); }} disabled={selectedItemsSize === 0}>
+        <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(selectedItemsSize > 1 ? undefined : file.name); }} disabled={selectedItemsSize === 0}>
           <Info className="mr-2 h-4 w-4" />
           Info
         </ContextMenuItem>
@@ -372,12 +365,11 @@ export const FileListItem = memo(function FileListItem({
     prevProps.file.item_count === nextProps.file.item_count &&
     prevProps.isSelected === nextProps.isSelected &&
     prevProps.isSelectionMode === nextProps.isSelectionMode &&
-    prevProps.isMobileViewport === nextProps.isMobileViewport &&
+    prevProps.useMobileRows === nextProps.useMobileRows &&
     prevProps.viewMode === nextProps.viewMode &&
     prevProps.isHidden === nextProps.isHidden &&
     prevProps.isCut === nextProps.isCut &&
     prevProps.isRecycleBin === nextProps.isRecycleBin &&
-    prevProps.isTouchDevice === nextProps.isTouchDevice &&
     prevProps.transitioningFolder === nextProps.transitioningFolder &&
     prevProps.clipboardItemsCount === nextProps.clipboardItemsCount &&
     prevProps.clipboardOperation === nextProps.clipboardOperation &&
