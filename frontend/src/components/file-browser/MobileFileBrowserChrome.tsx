@@ -32,6 +32,7 @@ interface MobileFileBrowserChromeProps {
   onCancelSelection: () => void;
   leftControl: ReactNode;
   serverName?: string;
+  serverNameClassName?: string;
   rootLabel: string;
   rootIcon: ReactNode;
   rootPath?: string;
@@ -55,6 +56,7 @@ export function MobileFileBrowserChrome({
   onCancelSelection,
   leftControl,
   serverName,
+  serverNameClassName = "text-lg",
   rootLabel,
   rootIcon,
   rootPath = "/",
@@ -167,7 +169,7 @@ export function MobileFileBrowserChrome({
                 {!isScrolled && serverName && (
                   <span
                     data-mobile-server-name
-                    className="min-w-0 truncate text-lg font-semibold text-foreground"
+                    className={cn("min-w-0 truncate font-semibold text-foreground", serverNameClassName)}
                     title={serverName}
                   >
                     {serverName}

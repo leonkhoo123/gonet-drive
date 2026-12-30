@@ -17,9 +17,9 @@ export function SharePageTitleBar({
 }: SharePageTitleBarProps) {
   return (
     <div className="hidden md:flex h-14 border-b items-center justify-between px-4 bg-gradient-to-r from-background via-primary/[0.02] to-background shrink-0 z-10">
-      <div className="flex items-center gap-2">
-        <Logo className="w-7 h-7 object-contain shrink-0" />
-        <h1 className="text-lg font-bold text-foreground tracking-tight">{serviceName ?? "GoNet Drive"}</h1>
+      <div className="flex items-center gap-3">
+        <Logo className="w-10 h-10 object-contain shrink-0" />
+        <h1 className="text-2xl font-bold text-foreground tracking-tight">{serviceName ?? "GoNet Drive"}</h1>
       </div>
       <div className="flex items-center gap-2">
         <div className="flex flex-col gap-1 items-end">

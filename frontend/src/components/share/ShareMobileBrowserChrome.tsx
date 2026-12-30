@@ -228,9 +228,9 @@ export function ShareMobileBrowserChrome({
       ) : isRecycleBin ? (
         <Trash2 className="size-6" />
       ) : logoFailed ? (
-        <FolderOpen className="size-6" />
+        <FolderOpen className="size-8" />
       ) : (
-        <Logo className="h-7 w-7 object-contain" onError={() => { setLogoFailed(true); }} />
+        <Logo className="h-9 w-9 object-contain" onError={() => { setLogoFailed(true); }} />
       )}
     </div>
   );
@@ -246,6 +246,7 @@ export function ShareMobileBrowserChrome({
       onCancelSelection={onCancelSelection}
       leftControl={leftControl}
       serverName={currentPath === "/" ? (serviceName ?? "GoNet Drive") : undefined}
+      serverNameClassName="text-xl"
       rootLabel={rootLabel}
       rootIcon={isSingleFile ? <File className="text-primary" /> : isRecycleBin ? <Trash2 className="text-primary" /> : <FolderOpen className="text-primary" />}
       rootPath={rootPath}
