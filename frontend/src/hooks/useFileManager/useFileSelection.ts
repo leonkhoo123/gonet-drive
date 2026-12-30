@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { type ItemsResponse, type FileInterface } from "@/api/api-file";
 import { encodeGuestPathToUrl, encodePathToUrl, updateGuestRecycleBinSearch } from "@/utils/utils";
 import { useViewportLayout } from "@/hooks/useViewportLayout";
+import { useBackButtonDismiss } from "@/hooks/useBackButtonDismiss";
 import type { InputModality } from "./useFileInteraction";
 import { hasProtectedRecycleBinContent, joinFilePath } from "@/components/file-browser/paths";
 
@@ -52,10 +53,12 @@ export function useFileSelection(
     setIsExplicitSelectionMode(true);
   }, [isProtectedGuestContent]);
 
+  useBackButtonDismiss(isSelectionMode, handleClearSelection);
+
   // Clear selections and zero-item Select mode when changing directories.
   useEffect(() => {
     handleClearSelection();
-  }, [location, handleClearSelection]);
+  }, [location.pathname, location.search, handleClearSelection]);
 
   const handleSelectAll = useCallback(() => {
     if (isProtectedGuestContent || !items?.items) return;

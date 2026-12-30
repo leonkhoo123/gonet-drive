@@ -257,7 +257,7 @@ export function useFileSystem(baseRoute = "/home") {
     };
 
     void loadFiles();
-  }, [location, showHidden, sortField, sortOrder, navigate, baseRoute, isShareRoute, updateShareListing]);
+  }, [location.pathname, location.search, showHidden, sortField, sortOrder, navigate, baseRoute, isShareRoute, updateShareListing]);
 
   useEffect(() => {
     const unsubscribe = wsClient.subscribe((msg: OperationMessage) => {

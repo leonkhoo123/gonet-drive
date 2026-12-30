@@ -1,8 +1,9 @@
-import { act, renderHook } from "@testing-library/react";
-import type { MouseEvent, ReactNode } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { StrictMode, useState, type MouseEvent, type ReactNode } from "react";
+import { BrowserRouter, MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileInterface, ItemsResponse } from "@/api/api-file";
+import { useDialogHistory } from "@/hooks/useDialogHistory";
 import { useFileSelection } from "./useFileSelection";
 
 const documents: FileInterface = {
@@ -50,6 +51,69 @@ function renderSelection(initialItems: ItemsResponse = items) {
     ),
     { initialProps: { currentItems: initialItems }, wrapper: Wrapper },
   );
+}
+
+function BrowserSelectionHarness() {
+  const noop: () => void = vi.fn();
+  const selection = useFileSelection(
+    items,
+    "/Documents",
+    noop,
+    noop,
+    noop,
+    noop,
+    noop,
+    "/home",
+  );
+  const location = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <output data-testid="mode">{selection.isSelectionMode ? "on" : "off"}</output>
+      <output data-testid="path">{location.pathname}</output>
+      <button type="button" onClick={selection.handleEnterSelectionMode}>Enter select</button>
+      <button type="button" onClick={selection.handleClearSelection}>Clear select</button>
+      <button type="button" onClick={() => { void navigate("/home/Documents/Sub"); }}>Open subfolder</button>
+    </>
+  );
+}
+
+function DialogSelectionHarness() {
+  const noop: () => void = vi.fn();
+  const selection = useFileSelection(items, "/Documents", noop, noop, noop, noop, noop, "/home");
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  useDialogHistory(isDialogOpen, () => { setIsDialogOpen(false); });
+  return (
+    <>
+      <output data-testid="mode">{selection.isSelectionMode ? "on" : "off"}</output>
+      <output data-testid="dialog">{isDialogOpen ? "open" : "closed"}</output>
+      <button type="button" onClick={selection.handleEnterSelectionMode}>Enter select</button>
+      <button type="button" onClick={selection.handleClearSelection}>Clear select</button>
+      <button type="button" onClick={() => { setIsDialogOpen(true); }}>Open dialog</button>
+      <button type="button" onClick={() => { setIsDialogOpen(false); }}>Close dialog</button>
+    </>
+  );
+}
+
+function PathProbe() {
+  const location = useLocation();
+  return <output data-testid="path">{location.pathname}</output>;
+}
+
+function setHistoryStack(...paths: string[]) {
+  window.history.replaceState(null, "", paths[0]);
+  for (const path of paths.slice(1)) {
+    window.history.pushState(null, "", path);
+  }
+}
+
+function renderBrowserSelection(strictMode = false) {
+  const tree = (
+    <BrowserRouter>
+      <BrowserSelectionHarness />
+    </BrowserRouter>
+  );
+  return render(strictMode ? <StrictMode>{tree}</StrictMode> : tree);
 }
 
 beforeEach(() => {
@@ -181,5 +245,129 @@ describe("mobile file selection transitions", () => {
     act(() => { result.current.handleToggleSelectAll(); });
 
     expect(result.current.selectedItems).toEqual(new Set([".hidden"]));
+  });
+});
+
+describe("selection mode Android back behavior", () => {
+  it("exits selection mode on back without leaving the current directory", async () => {
+    setHistoryStack("/home", "/home/Documents");
+    renderBrowserSelection();
+    expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enter select" }));
+    expect(screen.getByTestId("mode")).toHaveTextContent("on");
+
+    act(() => { window.history.back(); });
+
+    await waitFor(() => { expect(screen.getByTestId("mode")).toHaveTextContent("off"); });
+    expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents");
+  });
+
+  it("pops its history entry when selection is cleared from the UI", async () => {
+    setHistoryStack("/home", "/home/Documents");
+    renderBrowserSelection();
+
+    fireEvent.click(screen.getByRole("button", { name: "Enter select" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear select" }));
+
+    await waitFor(() => {
+      const state = window.history.state as Record<string, unknown> | null;
+      expect(Object.keys(state ?? {}).some(key => key.startsWith("__gonetBackGuard_"))).toBe(false);
+    });
+
+    act(() => { window.history.back(); });
+    await waitFor(() => { expect(screen.getByTestId("path")).toHaveTextContent("/home"); });
+  });
+
+  it("keeps normal back navigation when selection mode was never activated", async () => {
+    setHistoryStack("/home", "/home/Documents");
+    renderBrowserSelection();
+
+    act(() => { window.history.back(); });
+
+    await waitFor(() => { expect(screen.getByTestId("path")).toHaveTextContent("/home"); });
+  });
+
+  it("pushes only one guard entry under React StrictMode and still exits on back", async () => {
+    setHistoryStack("/home", "/home/Documents");
+    renderBrowserSelection(true);
+
+    const historyLengthBefore = window.history.length;
+    fireEvent.click(screen.getByRole("button", { name: "Enter select" }));
+    expect(screen.getByTestId("mode")).toHaveTextContent("on");
+    expect(window.history.length).toBe(historyLengthBefore + 1);
+
+    act(() => { window.history.back(); });
+
+    await waitFor(() => { expect(screen.getByTestId("mode")).toHaveTextContent("off"); });
+    expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents");
+  });
+
+  it("skips a stale selection entry after navigating away while selecting", async () => {
+    setHistoryStack("/home", "/home/Documents");
+    renderBrowserSelection();
+
+    fireEvent.click(screen.getByRole("button", { name: "Enter select" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open subfolder" }));
+    await waitFor(() => { expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents/Sub"); });
+    expect(screen.getByTestId("mode")).toHaveTextContent("off");
+
+    act(() => { window.history.back(); });
+
+    await waitFor(() => { expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents"); });
+
+    act(() => { window.history.forward(); });
+
+    await waitFor(() => { expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents/Sub"); });
+  });
+
+  it("closes only the dialog first when a dialog is open above selection mode", async () => {
+    setHistoryStack("/home", "/home/Documents");
+    render(
+      <BrowserRouter>
+        <PathProbe />
+        <DialogSelectionHarness />
+      </BrowserRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Enter select" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open dialog" }));
+    expect(screen.getByTestId("dialog")).toHaveTextContent("open");
+
+    act(() => { window.history.back(); });
+
+    await waitFor(() => { expect(screen.getByTestId("dialog")).toHaveTextContent("closed"); });
+    expect(screen.getByTestId("mode")).toHaveTextContent("on");
+    expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents");
+
+    act(() => { window.history.back(); });
+
+    await waitFor(() => { expect(screen.getByTestId("mode")).toHaveTextContent("off"); });
+    expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents");
+  });
+
+  it("removes a dialog history entry when closed from the UI before exiting selection", async () => {
+    setHistoryStack("/home", "/home/Documents");
+    render(
+      <BrowserRouter>
+        <PathProbe />
+        <DialogSelectionHarness />
+      </BrowserRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Enter select" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open dialog" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    await waitFor(() => { expect(screen.getByTestId("dialog")).toHaveTextContent("closed"); });
+    await waitFor(() => {
+      const state = window.history.state as Record<string, unknown> | null;
+      const guardKeys = Object.keys(state ?? {}).filter(key => key.startsWith("__gonetBackGuard_"));
+      expect(guardKeys).toHaveLength(1);
+    });
+
+    act(() => { window.history.back(); });
+
+    await waitFor(() => { expect(screen.getByTestId("mode")).toHaveTextContent("off"); });
+    expect(screen.getByTestId("path")).toHaveTextContent("/home/Documents");
   });
 });
