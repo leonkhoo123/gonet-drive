@@ -1,4 +1,4 @@
-import { ArrowUp } from "lucide-react";
+import { ArrowUpToLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface MobileBackToTopButtonProps {
@@ -38,7 +38,7 @@ export function MobileBackToTopButton({
       onClick={handleClick}
       className="mobile-chrome-surface absolute bottom-[calc(2.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 h-11 w-11 -translate-x-1/2 rounded-full border border-border/60 p-0 text-card-foreground shadow-md md:hidden"
     >
-      <ArrowUp className="size-5" />
+      <ArrowUpToLine className="size-5" />
     </Button>
   );
 }
