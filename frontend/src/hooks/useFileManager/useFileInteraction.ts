@@ -110,7 +110,7 @@ export function useFileInteraction({
       // A new gesture invalidates any unmatched synthetic-click suppression.
       clearClickSuppression();
     };
-    const handleTouchStart = () => {
+    const handleWindowTouchStart = () => {
       modalityRef.current = "touch";
       clearClickSuppression();
     };
@@ -121,11 +121,18 @@ export function useFileInteraction({
     const handlePointerUp = () => {
       finishLongPressGesture();
     };
-    const handlePointerCancel = () => {
-      finishLongPressGesture();
+    const handlePointerCancel = (event: PointerEvent) => {
+      // Touch presses are cancelled by the element's touch handlers (as before).
+      // Browsers also cancel the pointer stream when their native long-press
+      // gesture takes over; only pen cancellations should end our timer here.
+      if (event.pointerType === "pen") {
+        finishLongPressGesture();
+      }
     };
     const handlePointerMove = (event: PointerEvent) => {
-      if (event.pointerType === "touch" || event.pointerType === "pen") {
+      // Touch movement is handled by the element's touchmove handler. Only pen
+      // needs pointermove because it does not reliably emit touch events.
+      if (event.pointerType === "pen") {
         cancelLongPress();
       }
     };
@@ -134,7 +141,7 @@ export function useFileInteraction({
     };
 
     window.addEventListener("pointerdown", handlePointerDown, true);
-    window.addEventListener("touchstart", handleTouchStart, { capture: true, passive: true });
+    window.addEventListener("touchstart", handleWindowTouchStart, { capture: true, passive: true });
     window.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("pointerup", handlePointerUp, true);
     window.addEventListener("pointercancel", handlePointerCancel, true);
@@ -142,7 +149,7 @@ export function useFileInteraction({
     window.addEventListener("scroll", handleScroll, { capture: true, passive: true });
     return () => {
       window.removeEventListener("pointerdown", handlePointerDown, true);
-      window.removeEventListener("touchstart", handleTouchStart, true);
+      window.removeEventListener("touchstart", handleWindowTouchStart, true);
       window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("pointerup", handlePointerUp, true);
       window.removeEventListener("pointercancel", handlePointerCancel, true);

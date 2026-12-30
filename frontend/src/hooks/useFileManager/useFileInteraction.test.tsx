@@ -65,6 +65,12 @@ function makePointerDownEvent(pointerType: string) {
   };
 }
 
+function dispatchPointerEvent(type: "pointermove" | "pointercancel", pointerType: string) {
+  const event = new Event(type, { bubbles: true });
+  Object.defineProperty(event, "pointerType", { value: pointerType });
+  window.dispatchEvent(event);
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   document.body.innerHTML = '<div id="file-item-0"></div>';
@@ -307,6 +313,34 @@ describe("long-press behavior", () => {
 
     expect(onFileContextMenu).not.toHaveBeenCalled();
     expect(onLongPressPreview).not.toHaveBeenCalled();
+  });
+
+  it("ignores browser touch pointermove/pointercancel while the finger is held", () => {
+    const { result, onFileContextMenu } = renderInteraction();
+    const { event } = makePointerDownEvent("touch");
+
+    act(() => { result.current.handlePointerDown(event, photo, 0); });
+    act(() => { dispatchPointerEvent("pointermove", "touch"); });
+    act(() => { dispatchPointerEvent("pointercancel", "touch"); });
+    act(() => { vi.advanceTimersByTime(500); });
+
+    expect(onFileContextMenu).toHaveBeenCalledWith(photo, 0);
+  });
+
+  it("cancels a pen long press when the pen moves or is canceled", () => {
+    const moved = renderInteraction();
+    const movedDown = makePointerDownEvent("pen");
+    act(() => { moved.result.current.handlePointerDown(movedDown.event, photo, 0); });
+    act(() => { dispatchPointerEvent("pointermove", "pen"); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(moved.onFileContextMenu).not.toHaveBeenCalled();
+
+    const canceled = renderInteraction();
+    const canceledDown = makePointerDownEvent("pen");
+    act(() => { canceled.result.current.handlePointerDown(canceledDown.event, photo, 0); });
+    act(() => { dispatchPointerEvent("pointercancel", "pen"); });
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(canceled.onFileContextMenu).not.toHaveBeenCalled();
   });
 });
 
