@@ -4,6 +4,7 @@ import {
   CheckSquare,
   ChevronLeft,
   Clipboard,
+  Cloud,
   Download,
   File,
   FolderOpen,
@@ -14,8 +15,8 @@ import {
   RefreshCcw,
   Sun,
   Trash2,
-  Users,
 } from "lucide-react";
+import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenuItem,
@@ -106,6 +107,7 @@ export function ShareMobileBrowserChrome({
   const { theme, setTheme } = useTheme();
   const { viewMode, setViewMode } = usePreferences();
   const [isSystemDark, setIsSystemDark] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const isNested = getGuestParentPath(currentPath, isSingleFile) !== null;
   const rootPath = "/";
   const rootLabel = isSingleFile
@@ -137,7 +139,7 @@ export function ShareMobileBrowserChrome({
     <>
       <DropdownMenuLabel className="font-normal">
         <div className="flex items-center gap-2 text-foreground">
-          <Users className="h-4 w-4 shrink-0 text-primary" />
+          <Cloud className="h-4 w-4 shrink-0 text-primary" />
           <span data-share-service-name className="truncate font-semibold">{serviceName ?? "GoNet Drive"}</span>
         </div>
         <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" title={`API: ${isHealthConnected ? "Connected" : "Disconnected"}`}>
@@ -221,7 +223,15 @@ export function ShareMobileBrowserChrome({
       className="flex h-[3.25rem] w-[3.25rem] items-center justify-center rounded-full text-primary"
       title={rootLabel}
     >
-      {isSingleFile ? <File className="size-6" /> : isRecycleBin ? <Trash2 className="size-6" /> : <FolderOpen className="size-6" />}
+      {isSingleFile ? (
+        <File className="size-6" />
+      ) : isRecycleBin ? (
+        <Trash2 className="size-6" />
+      ) : logoFailed ? (
+        <FolderOpen className="size-6" />
+      ) : (
+        <Logo className="h-7 w-7 object-contain" onError={() => { setLogoFailed(true); }} />
+      )}
     </div>
   );
 
@@ -235,6 +245,7 @@ export function ShareMobileBrowserChrome({
       onToggleSelectAll={onToggleSelectAll}
       onCancelSelection={onCancelSelection}
       leftControl={leftControl}
+      serverName={currentPath === "/" ? (serviceName ?? "GoNet Drive") : undefined}
       rootLabel={rootLabel}
       rootIcon={isSingleFile ? <File className="text-primary" /> : isRecycleBin ? <Trash2 className="text-primary" /> : <FolderOpen className="text-primary" />}
       rootPath={rootPath}
