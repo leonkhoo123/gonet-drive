@@ -73,6 +73,12 @@ function getFileRow(): HTMLElement {
   return row;
 }
 
+function getPreviewWrapper(row: HTMLElement): HTMLElement {
+  const wrapper = row.querySelector<HTMLElement>("[data-file-preview-wrapper]");
+  if (!wrapper) throw new Error("Expected grid preview wrapper to be rendered");
+  return wrapper;
+}
+
 describe("MobileFileListItem", () => {
   it("renders a filename-first list row with separate modified and size metadata", () => {
     renderItem();
@@ -300,14 +306,23 @@ describe("MobileFileListItem", () => {
     expect(screen.getByText("Unavailable")).toHaveAttribute("title", "Folder item count is unavailable");
   });
 
-  it("places a grid selection circle top-left and the shared indicator top-right", () => {
+  it("places a grid selection circle on the top-left card corner and the shared indicator top-right", () => {
     renderItem({ ...file, isShared: true, type: "dir", item_count: 24 }, {
       viewMode: "grid",
       isSelected: true,
       isSelectionMode: true,
     });
 
-    expect(screen.getByRole("button", { name: `Deselect ${file.name}` })).toHaveClass("absolute", "left-0", "top-0");
+    const selection = screen.getByRole("button", { name: `Deselect ${file.name}` });
+    expect(selection).toHaveClass(
+      "absolute",
+      "-left-3",
+      "-top-3",
+      "items-start",
+      "justify-start",
+      "size-12",
+    );
+    expect(selection.firstElementChild).toHaveClass("size-6", "border-primary", "bg-primary");
     const shared = screen.getByRole("img", { name: "Shared" });
     expect(shared.parentElement).toHaveClass("absolute", "right-2", "top-3");
 
@@ -324,8 +339,65 @@ describe("MobileFileListItem", () => {
     renderItem({ ...file, media_type: "photo", url: "/photo/play/file/x.jpg" }, { viewMode: "grid", isSelectionMode: false });
 
     expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
-    const previewWrapper = getFileRow().querySelector("img")?.parentElement;
-    expect(previewWrapper?.parentElement).not.toHaveClass("mt-9");
+    expect(getPreviewWrapper(getFileRow())).not.toHaveClass("mt-9");
+  });
+
+  it("keeps grid card layout and height classes stable across selection and selected/unselected toggles", () => {
+    const mediaFile: FileInterface = {
+      ...file,
+      media_type: "photo",
+      url: "/photo/play/file/x.jpg",
+    };
+    const view = renderItem(mediaFile, { viewMode: "grid", isSelectionMode: false });
+    const baseProps = view.props;
+
+    const normalRow = getFileRow();
+    const normalPreviewWrapper = getPreviewWrapper(normalRow);
+    const normalPreview = normalPreviewWrapper.querySelector<HTMLElement>("img")?.parentElement;
+    expect(normalPreview).not.toBeNull();
+    const normalRowClass = normalRow.className;
+    const normalPreviewClass = normalPreview?.className;
+    const normalPreviewWrapperClass = normalPreviewWrapper.className;
+
+    const expectStableLayout = () => {
+      const row = getFileRow();
+      expect(row.className).toBe(normalRowClass);
+      expect(row).not.toHaveClass("mt-9");
+      const previewWrapper = getPreviewWrapper(row);
+      expect(previewWrapper.className).toBe(normalPreviewWrapperClass);
+      expect(previewWrapper).not.toHaveClass("mt-9");
+      expect(previewWrapper.querySelector<HTMLElement>("img")?.parentElement?.className).toBe(normalPreviewClass);
+    };
+
+    expect(screen.queryByRole("button", { name: `Select ${mediaFile.name}` })).not.toBeInTheDocument();
+    expectStableLayout();
+
+    view.rerender(<MobileFileListItem {...baseProps} isSelectionMode isSelected={false} />);
+    const unselectedButton = screen.getByRole("button", { name: `Select ${mediaFile.name}` });
+    expect(unselectedButton).toBeVisible();
+    expect(unselectedButton).toHaveClass("absolute", "-left-3", "-top-3", "items-start", "justify-start", "size-12");
+    expect(unselectedButton).toHaveAttribute("aria-pressed", "false");
+    expect(unselectedButton.firstElementChild).toHaveClass("border-muted-foreground/50", "bg-background");
+    expectStableLayout();
+
+    view.rerender(<MobileFileListItem {...baseProps} isSelectionMode isSelected />);
+    const selectedButton = screen.getByRole("button", { name: `Deselect ${mediaFile.name}` });
+    expect(selectedButton).toBeVisible();
+    expect(selectedButton).toHaveAttribute("aria-pressed", "true");
+    expect(selectedButton.firstElementChild).toHaveClass("border-primary", "bg-primary");
+    expect(selectedButton.querySelector("svg")).toBeInTheDocument();
+    expectStableLayout();
+
+    view.rerender(<MobileFileListItem {...baseProps} isSelectionMode isSelected={false} />);
+    const reselectedButton = screen.getByRole("button", { name: `Select ${mediaFile.name}` });
+    expect(reselectedButton).toBeVisible();
+    expect(reselectedButton).toHaveAttribute("aria-pressed", "false");
+    expect(reselectedButton.firstElementChild).toHaveClass("border-muted-foreground/50", "bg-background");
+    expectStableLayout();
+
+    view.rerender(<MobileFileListItem {...baseProps} />);
+    expect(screen.queryByRole("button", { name: `Select ${mediaFile.name}` })).not.toBeInTheDocument();
+    expectStableLayout();
   });
 
   it.each<"list" | "grid">(["list", "grid"])("preserves shared, corrupt-video and pinned indicators in %s", (viewMode) => {

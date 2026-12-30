@@ -121,6 +121,65 @@ describe("ShareHomePage compact and toolbar behavior", () => {
     await waitFor(() => { expect(getFileProperties).toHaveBeenCalledWith(["/Visible.txt"]); });
   });
 
+  it("preserves guest mobile grid scroll position and card layout when entering selection mode", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 375 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([
+      makeFile("Visible.txt"),
+      makeFile("Other.txt"),
+    ], { share_root: "/Shared" }));
+
+    renderShare();
+    expect(await screen.findByText("Visible.txt")).toBeVisible();
+    const scroller = document.querySelector<HTMLElement>("[data-file-list-scroller]");
+    expect(scroller).not.toBeNull();
+    if (!scroller) throw new Error("Expected file list scroller");
+    scroller.scrollTop = 120;
+    fireEvent.scroll(scroller);
+    await waitFor(() => { expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "true"); });
+
+    const rowBefore = document.getElementById("file-item-0");
+    expect(rowBefore).not.toBeNull();
+    if (!rowBefore) throw new Error("Expected first grid card");
+    const previewWrapperBefore = rowBefore.querySelector<HTMLElement>("[data-file-preview-wrapper]");
+    expect(previewWrapperBefore).not.toBeNull();
+    if (!previewWrapperBefore) throw new Error("Expected first grid preview wrapper");
+    const rowClassBefore = rowBefore.className;
+    const previewWrapperClassBefore = previewWrapperBefore.className;
+
+    const expectGridLayoutStable = () => {
+      const row = document.getElementById("file-item-0");
+      expect(row).not.toBeNull();
+      expect(row?.className).toBe(rowClassBefore);
+      expect(row).not.toHaveClass("mt-9");
+      const previewWrapper = row?.querySelector<HTMLElement>("[data-file-preview-wrapper]");
+      expect(previewWrapper).not.toBeNull();
+      expect(previewWrapper?.className).toBe(previewWrapperClassBefore);
+      expect(previewWrapper).not.toHaveClass("mt-9");
+    };
+
+    expectGridLayoutStable();
+
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Select" }));
+    expect(screen.getByRole("button", { name: "Select Visible.txt" })).toBeVisible();
+    expect(scroller.scrollTop).toBe(120);
+    expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "true");
+    expectGridLayoutStable();
+
+    await user.click(screen.getByRole("button", { name: "Activate file Visible.txt" }));
+    expect(screen.getByRole("button", { name: "Deselect Visible.txt" })).toBeVisible();
+    expect(scroller.scrollTop).toBe(120);
+    expectGridLayoutStable();
+
+    await user.click(screen.getByRole("button", { name: "Deselect Visible.txt" }));
+    expect(screen.queryByRole("button", { name: "Deselect Visible.txt" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Select Visible.txt" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open file Visible.txt" })).toBeVisible();
+    expect(scroller.scrollTop).toBe(120);
+    expectGridLayoutStable();
+  });
+
   it("toggles compact Select All into explicit selection mode and back to zero", async () => {
     const user = userEvent.setup();
     installViewport({ width: 800 });

@@ -305,7 +305,7 @@ export function MobileFileListItem({
               sharedVariant="badge"
               className="absolute right-2 top-3 z-10"
             />
-            <div className={cn("w-full min-w-0", isSelectionMode && "mt-9")}>
+            <div className="w-full min-w-0" data-file-preview-wrapper>
               <FilePreview file={file} isHidden={isHidden} viewMode={viewMode} allowRecycleBinAlias={allowRecycleBinAlias} />
             </div>
             <div className={cn("mt-2 flex w-full min-w-0 items-center gap-1.5", isHidden && "opacity-60")}>
