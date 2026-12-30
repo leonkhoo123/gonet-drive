@@ -468,6 +468,14 @@ describe("MobileFileListItem", () => {
     expect(row).not.toHaveClass("min-h-[62px]", "pt-0");
   });
 
+  it("keeps the tightened first row while compact search is open", () => {
+    renderItem(file, { index: 0, isSearchOpen: true, isCompact: true });
+
+    const row = document.getElementById("file-item-0");
+    expect(row).toHaveClass("min-h-[62px]", "pt-0");
+    expect(row).not.toHaveClass("min-h-[68px]", "py-2");
+  });
+
   it("constrains long filenames and metadata so a 320px row can truncate", () => {
     const longName = "A very long filename with an intentionally-unbroken-name-and-extension.pdf";
     renderItem({ ...file, name: longName });

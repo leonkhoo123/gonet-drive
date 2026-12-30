@@ -177,7 +177,7 @@ export default function HomeFileList({
   onToggleSearchCaseSensitive,
 }: HomeFileListProps) {
   const isSearchActive = searchQuery !== "";
-  const { isMobile, isDesktop, useMobileRows } = useViewportLayout();
+  const { isMobile, isDesktop, isCompact, useMobileRows } = useViewportLayout();
   const { viewMode } = usePreferences();
   // Swipe-to-go-back state
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null);
@@ -400,7 +400,7 @@ export default function HomeFileList({
                         currentPath={currentPath}
                         selectedItemsSize={selectedItems.size}
                         hasSelectedDelete={selectedItems.has('.cloud_delete')}
-                        viewMode={viewMode} isSearchOpen={isSearchOpen}
+                        viewMode={viewMode} isSearchOpen={isSearchOpen} isCompact={isCompact}
                         pinnedPaths={pinnedPaths}
                         onPinFolder={onPinFolder}
                         onUnpinFolder={onUnpinFolder}
@@ -472,7 +472,7 @@ export default function HomeFileList({
                           currentPath={currentPath}
                           selectedItemsSize={selectedItems.size}
                           hasSelectedDelete={selectedItems.has('.cloud_delete')}
-                          viewMode={viewMode} isSearchOpen={isSearchOpen}
+                          viewMode={viewMode} isSearchOpen={isSearchOpen} isCompact={isCompact}
                           pinnedPaths={pinnedPaths}
                           onPinFolder={onPinFolder}
                           onUnpinFolder={onUnpinFolder}

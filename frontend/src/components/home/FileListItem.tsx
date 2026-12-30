@@ -49,6 +49,7 @@ interface FileListItemProps {
   hasSelectedDelete: boolean; // if selectedItems.has('.cloud_delete')
   viewMode?: 'list' | 'grid';
   isSearchOpen?: boolean;
+  isCompact?: boolean;
   pinnedPaths?: Set<string>;
   onPinFolder?: (path: string) => void;
   onUnpinFolder?: (path: string) => void;
@@ -89,6 +90,7 @@ export const FileListItem = memo(function FileListItem({
   hasSelectedDelete,
   viewMode = 'list',
   isSearchOpen = false,
+  isCompact = false,
   pinnedPaths,
   onPinFolder,
   onUnpinFolder,
@@ -108,6 +110,7 @@ export const FileListItem = memo(function FileListItem({
       isRecycleBin={isRecycleBin}
       viewMode={viewMode}
       isSearchOpen={isSearchOpen}
+      isCompact={isCompact}
       isPinned={isFilePinned}
       onActivate={(event) => { handleItemClick(file, index, event); }}
       onDoubleClick={() => { handleItemDoubleClick(file); }}
@@ -370,6 +373,7 @@ export const FileListItem = memo(function FileListItem({
     prevProps.useMobileRows === nextProps.useMobileRows &&
     prevProps.viewMode === nextProps.viewMode &&
     prevProps.isSearchOpen === nextProps.isSearchOpen &&
+    prevProps.isCompact === nextProps.isCompact &&
     prevProps.isHidden === nextProps.isHidden &&
     prevProps.isCut === nextProps.isCut &&
     prevProps.isRecycleBin === nextProps.isRecycleBin &&

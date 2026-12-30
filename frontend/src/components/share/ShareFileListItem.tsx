@@ -49,6 +49,7 @@ interface ShareFileListItemProps {
   hasSelectedDelete: boolean; // if selectedItems.has('.cloud_delete')
   viewMode?: 'list' | 'grid';
   isSearchOpen?: boolean;
+  isCompact?: boolean;
 }
 
 export function ShareFileListItem({
@@ -87,6 +88,7 @@ export function ShareFileListItem({
   hasSelectedDelete,
   viewMode = 'list',
   isSearchOpen = false,
+  isCompact = false,
 }: ShareFileListItemProps) {
   const [imgErrorUrl, setImgErrorUrl] = useState<string | null>(null);
   const isSystemRecycleBin = isRecycleBin && file.name === ".cloud_delete";
@@ -116,6 +118,7 @@ export function ShareFileListItem({
       isProtected={isProtectedGuestItem}
       viewMode={viewMode}
       isSearchOpen={isSearchOpen}
+      isCompact={isCompact}
       onActivate={(event) => { handleItemClick(file, index, event); }}
       onDoubleClick={isProtectedGuestItem ? undefined : () => { handleItemDoubleClick(file); }}
       onTouchStart={() => { handleTouchStart(file, index); }}

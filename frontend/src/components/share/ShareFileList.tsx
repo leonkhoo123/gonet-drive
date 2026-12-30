@@ -179,7 +179,7 @@ export default function ShareFileList({
   onToggleSearchCaseSensitive,
 }: ShareFileListProps) {
   const isSearchActive = searchQuery !== "";
-  const { isDesktop, useMobileRows } = useViewportLayout();
+  const { isDesktop, isCompact, useMobileRows } = useViewportLayout();
   const { viewMode } = usePreferences();
   // Swipe-to-go-back state
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null);
@@ -399,6 +399,7 @@ export default function ShareFileList({
                         hasSelectedDelete={isRecycleBin && selectedItems.has('.cloud_delete')}
                         viewMode={viewMode}
                         isSearchOpen={isSearchOpen}
+                        isCompact={isCompact}
                       />
                     );
                   })}
@@ -449,6 +450,7 @@ export default function ShareFileList({
                         hasSelectedDelete={isRecycleBin && selectedItems.has('.cloud_delete')}
                         viewMode={viewMode}
                         isSearchOpen={isSearchOpen}
+                        isCompact={isCompact}
                       />
                     );
                   })}
