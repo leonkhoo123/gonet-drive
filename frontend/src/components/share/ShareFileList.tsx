@@ -398,6 +398,7 @@ export default function ShareFileList({
                         selectedItemsSize={selectedItems.size}
                         hasSelectedDelete={isRecycleBin && selectedItems.has('.cloud_delete')}
                         viewMode={viewMode}
+                        isSearchOpen={isSearchOpen}
                       />
                     );
                   })}
@@ -447,6 +448,7 @@ export default function ShareFileList({
                         selectedItemsSize={selectedItems.size}
                         hasSelectedDelete={isRecycleBin && selectedItems.has('.cloud_delete')}
                         viewMode={viewMode}
+                        isSearchOpen={isSearchOpen}
                       />
                     );
                   })}

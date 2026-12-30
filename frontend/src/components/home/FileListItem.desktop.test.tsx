@@ -62,3 +62,56 @@ describe.each(["list", "grid"] as const)("desktop %s file rendering", (viewMode)
     expect(screen.queryByText("24 items")).not.toBeInTheDocument();
   });
 });
+
+describe("mobile row search spacing through memoized owner list item", () => {
+  it("updates the first row padding when search opens and closes", () => {
+    const noop: () => void = vi.fn();
+    const baseProps = {
+      file,
+      index: 0,
+      isSelected: false,
+      isSelectionMode: false,
+      useMobileRows: true,
+      onSelectItem: noop,
+      isHidden: false,
+      isCut: false,
+      isRecycleBin: false,
+      transitioningFolder: null,
+      handleItemClick: vi.fn(),
+      handleContextMenu: noop,
+      handlePointerDown: noop,
+      handleItemDoubleClick: vi.fn(),
+      handleTouchStart: noop,
+      handleTouchEnd: noop,
+      handleTouchMove: noop,
+      onRename: noop,
+      onDelete: noop,
+      onDownload: noop,
+      onProperties: noop,
+      onCut: noop,
+      onCopy: noop,
+      onPaste: noop,
+      onFileContextMenu: vi.fn(),
+      clipboardItemsCount: 0,
+      clipboardOperation: null as "cut" | "copy" | null,
+      currentPath: "/",
+      selectedItemsSize: 0,
+      hasSelectedDelete: false,
+      viewMode: "list" as const,
+    };
+
+    const { rerender } = render(<FileListItem {...baseProps} isSearchOpen={false} />);
+
+    const row = document.getElementById("file-item-0");
+    expect(row).toHaveClass("pt-0", "min-h-[62px]");
+
+    rerender(<FileListItem {...baseProps} isSearchOpen />);
+
+    expect(row).toHaveClass("py-2", "min-h-[68px]");
+    expect(row).not.toHaveClass("pt-0", "min-h-[62px]");
+
+    rerender(<FileListItem {...baseProps} isSearchOpen={false} />);
+
+    expect(row).toHaveClass("pt-0", "min-h-[62px]");
+  });
+});

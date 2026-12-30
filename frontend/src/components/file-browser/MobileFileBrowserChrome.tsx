@@ -231,7 +231,7 @@ export function MobileFileBrowserChrome({
         {isSearchOpen && !isSelectionMode ? (
           <div
             className={cn(
-              "mobile-chrome-surface mt-1.5 min-w-0 rounded-full border px-2 py-1.5 transition-[background-color,box-shadow,border-color] duration-200 [&_input]:rounded-full",
+              "mobile-chrome-surface mt-1.5 mb-2 min-w-0 rounded-full border px-2 py-1.5 transition-[background-color,box-shadow,border-color] duration-200 [&_input]:rounded-full",
               isScrolled ? "border-border/60" : "border-border/40",
             )}
           >

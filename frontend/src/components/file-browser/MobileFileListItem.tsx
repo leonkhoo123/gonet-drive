@@ -17,6 +17,7 @@ export interface MobileFileListItemProps {
   isCut: boolean;
   isRecycleBin: boolean;
   viewMode: "list" | "grid";
+  isSearchOpen?: boolean;
   isPinned?: boolean;
   allowRecycleBinAlias?: boolean;
   isProtected?: boolean;
@@ -198,6 +199,7 @@ export function MobileFileListItem({
   isCut,
   isRecycleBin,
   viewMode,
+  isSearchOpen = false,
   isPinned = false,
   allowRecycleBinAlias = true,
   isProtected = false,
@@ -284,8 +286,9 @@ export function MobileFileListItem({
                 "flex min-h-[68px] items-center py-2 pr-4",
                 isSelectionMode ? "pl-12" : "pl-3",
                 // Tighten the gap between the sort row and the first list item
-                // while keeping the following row rhythm unchanged.
-                index === 0 && "min-h-[62px] pt-0",
+                // while keeping the following row rhythm unchanged. Search has
+                // its own bottom spacing, so keep the normal row padding there.
+                index === 0 && !isSearchOpen && "min-h-[62px] pt-0",
                 // Bottom divider starts after the preview area, like a row bottom border.
                 "after:pointer-events-none after:absolute after:bottom-0 after:right-4 after:h-px after:content-['']",
                 isSelectionMode ? "after:left-[6.75rem]" : "after:left-[4.5rem]",

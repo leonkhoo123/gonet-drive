@@ -460,6 +460,14 @@ describe("MobileFileListItem", () => {
     expect(document.getElementById("file-item-0")).toHaveClass("min-h-[62px]", "pt-0");
   });
 
+  it("restores normal top spacing on the first list row while search is open", () => {
+    renderItem(file, { index: 0, isSearchOpen: true });
+
+    const row = document.getElementById("file-item-0");
+    expect(row).toHaveClass("min-h-[68px]", "py-2");
+    expect(row).not.toHaveClass("min-h-[62px]", "pt-0");
+  });
+
   it("constrains long filenames and metadata so a 320px row can truncate", () => {
     const longName = "A very long filename with an intentionally-unbroken-name-and-extension.pdf";
     renderItem({ ...file, name: longName });

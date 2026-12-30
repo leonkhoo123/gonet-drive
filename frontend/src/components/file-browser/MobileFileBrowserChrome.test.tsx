@@ -171,7 +171,9 @@ describe("MobileFileBrowserChrome", () => {
     expect(document.querySelector(".mobile-top-fade")).toHaveClass("h-[calc(100%+1.5rem)]");
 
     rerender(<MobileFileBrowserChrome {...props} isScrolled isSearchOpen />);
-    expect(screen.getByPlaceholderText("Search this folder...")).toBeVisible();
+    const input = screen.getByPlaceholderText("Search this folder...");
+    expect(input).toBeVisible();
+    expect(input.closest(".mobile-chrome-surface")).toHaveClass("mb-2");
     expect(document.querySelector(".mobile-top-fade")).toHaveClass(
       "h-[calc(100%-3.75rem+1.5rem)]",
     );
@@ -186,6 +188,7 @@ describe("MobileFileBrowserChrome", () => {
       "border",
       "border-border/40",
       "mobile-chrome-surface",
+      "mb-2",
     );
   });
 

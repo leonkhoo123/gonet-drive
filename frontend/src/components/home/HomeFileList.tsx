@@ -400,7 +400,7 @@ export default function HomeFileList({
                         currentPath={currentPath}
                         selectedItemsSize={selectedItems.size}
                         hasSelectedDelete={selectedItems.has('.cloud_delete')}
-                        viewMode={viewMode}
+                        viewMode={viewMode} isSearchOpen={isSearchOpen}
                         pinnedPaths={pinnedPaths}
                         onPinFolder={onPinFolder}
                         onUnpinFolder={onUnpinFolder}
@@ -472,7 +472,7 @@ export default function HomeFileList({
                           currentPath={currentPath}
                           selectedItemsSize={selectedItems.size}
                           hasSelectedDelete={selectedItems.has('.cloud_delete')}
-                          viewMode={viewMode}
+                          viewMode={viewMode} isSearchOpen={isSearchOpen}
                           pinnedPaths={pinnedPaths}
                           onPinFolder={onPinFolder}
                           onUnpinFolder={onUnpinFolder}
