@@ -1,0 +1,1 @@
+export const COMPACT_CONTROLS_INSET = 48;

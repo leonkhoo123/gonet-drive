@@ -121,16 +121,12 @@ const listVariants = [
   { name: "owner list", renderList: (overrides: OwnerOverrides) => ownerList(overrides) },
 ];
 
-const viewports = [
-  { name: "desktop mouse", width: 1280, coarse: false },
-  { name: "compact touch", width: 800, coarse: true },
-];
-
 function renderHeaderAndSearch(
   variant: (typeof listVariants)[number],
   viewMode: "list" | "grid",
   isSearchOpen: boolean,
 ) {
+
   localStorage.setItem("preferences_viewMode", viewMode);
   const view = renderList(
     variant.renderList({
@@ -160,56 +156,96 @@ beforeEach(() => {
 });
 
 describe.each(listVariants)("desktop $name file list header", (variant) => {
-  describe.each(viewports)("at $name viewport", (viewport) => {
-    beforeEach(() => {
-      installViewport({ width: viewport.width, coarse: viewport.coarse });
-    });
+  beforeEach(() => {
+    installViewport({ width: 1280, coarse: false });
+  });
 
-    it("keeps a fixed header height across list, grid, and search states", () => {
-      const classes = [
-        renderHeaderAndSearch(variant, "list", false).headerClassName,
-        renderHeaderAndSearch(variant, "grid", false).headerClassName,
-        renderHeaderAndSearch(variant, "list", true).headerClassName,
-        renderHeaderAndSearch(variant, "grid", true).headerClassName,
-      ];
+  it("keeps a fixed header height across list, grid, and search states", () => {
+    const classes = [
+      renderHeaderAndSearch(variant, "list", false).headerClassName,
+      renderHeaderAndSearch(variant, "grid", false).headerClassName,
+      renderHeaderAndSearch(variant, "list", true).headerClassName,
+      renderHeaderAndSearch(variant, "grid", true).headerClassName,
+    ];
 
-      for (const className of classes) {
-        expect(className).toContain("md:h-9");
-        expect(className).toContain("md:pointer-coarse:h-11");
-        expect(className).toContain("md:py-0");
-        expect(className).not.toContain("md:py-2");
-      }
-      expect(new Set(classes).size).toBe(1);
-    });
+    for (const className of classes) {
+      expect(className).toContain("md:h-9");
+      expect(className).toContain("md:pointer-coarse:h-11");
+      expect(className).toContain("md:py-0");
+      expect(className).not.toContain("md:py-2");
+    }
+    expect(new Set(classes).size).toBe(1);
+  });
 
-    it("sizes desktop search controls compactly for mouse and larger for coarse pointers", () => {
-      const { input, caseToggle, close } = renderHeaderAndSearch(variant, "list", true);
+  it("sizes desktop search controls compactly for mouse and larger for coarse pointers", () => {
+    const { input, caseToggle, close } = renderHeaderAndSearch(variant, "list", true);
 
-      expect(input).not.toBeNull();
-      expect(input).toHaveClass("md:h-7", "md:pointer-coarse:h-10");
-      expect(caseToggle).not.toBeNull();
-      expect(caseToggle).toHaveClass("md:h-7", "md:pointer-coarse:h-10", "md:pointer-coarse:min-w-10");
-      expect(close).not.toBeNull();
-      expect(close).toHaveClass("md:h-7", "md:w-7", "md:pointer-coarse:h-10", "md:pointer-coarse:w-10");
-    });
+    expect(input).not.toBeNull();
+    expect(input).toHaveClass("md:h-7", "md:pointer-coarse:h-10");
+    expect(caseToggle).not.toBeNull();
+    expect(caseToggle).toHaveClass("md:h-7", "md:pointer-coarse:h-10", "md:pointer-coarse:min-w-10");
+    expect(close).not.toBeNull();
+    expect(close).toHaveClass("md:h-7", "md:w-7", "md:pointer-coarse:h-10", "md:pointer-coarse:w-10");
   });
 });
 
-describe.each(listVariants)("compact $name file list header", (variant) => {
+describe.each(listVariants)("compact $name file list controls", (variant) => {
   beforeEach(() => {
     installViewport({ width: 800, coarse: true });
   });
 
-  it.each<"list" | "grid">(["list", "grid"])("uses the mobile sort control and hides column labels in %s mode", (viewMode) => {
+  it.each<"list" | "grid">(["list", "grid"])("floats the mobile sort control without a header row in %s mode", (viewMode) => {
     localStorage.setItem("preferences_viewMode", viewMode);
     const view = renderList(variant.renderList({}) as ReactElement);
     const header = view.container.querySelector<HTMLElement>("[data-desktop-file-header]");
-    expect(header).not.toBeNull();
-    if (!header) return;
+    const controls = view.container.querySelector<HTMLElement>("[data-compact-file-controls]");
+    expect(header).not.toBeInTheDocument();
+    expect(controls).not.toBeNull();
+    if (!controls) return;
 
-    expect(within(header).getByRole("button", { name: /Sort files by Name/ })).toBeInTheDocument();
-    expect(within(header).queryByText("Last Modified")).not.toBeInTheDocument();
-    expect(within(header).queryByText("Sort by:")).not.toBeInTheDocument();
+    expect(controls).toHaveClass("absolute", "top-0", "z-30", "items-end");
+    expect(within(controls).getByRole("button", { name: /Sort files by Name/ })).toBeInTheDocument();
+    expect(within(controls).queryByText("Last Modified")).not.toBeInTheDocument();
+    expect(within(controls).queryByText("Sort by:")).not.toBeInTheDocument();
+
+    const spacer = view.container.querySelector<HTMLElement>("[data-compact-controls-spacer]");
+    expect(spacer).not.toBeNull();
+    expect(spacer).toHaveStyle({ height: "48px" });
+  });
+
+  it("hides compact controls while loading or in error state", () => {
+    localStorage.setItem("preferences_viewMode", "list");
+    const loadingView = renderList(variant.renderList({ isLoading: true, error: false }) as ReactElement);
+    expect(loadingView.container.querySelector("[data-compact-file-controls]")).not.toBeInTheDocument();
+    loadingView.unmount();
+
+    const errorView = renderList(variant.renderList({ isLoading: false, error: true }) as ReactElement);
+    expect(errorView.container.querySelector("[data-compact-file-controls]")).not.toBeInTheDocument();
+  });
+
+  it("floats search instead of the sort button and hides sort when scrolled", () => {
+    localStorage.setItem("preferences_viewMode", "list");
+    const noop = vi.fn();
+    const view = renderList(
+      variant.renderList({
+        isSearchOpen: true,
+        searchQuery: "report",
+        onSearchQueryChange: noop,
+        onToggleSearchCaseSensitive: noop,
+        onSearchClose: noop,
+      }) as ReactElement,
+    );
+    const controls = view.container.querySelector<HTMLElement>("[data-compact-file-controls]");
+    expect(controls).not.toBeNull();
+    if (!controls) return;
+    expect(within(controls).getByPlaceholderText("Search this folder...")).toBeInTheDocument();
+    expect(within(controls).queryByRole("button", { name: /Sort files by/ })).not.toBeInTheDocument();
+
+    const scrolledView = renderList(variant.renderList({ isSearchOpen: false, isScrolled: true }) as ReactElement);
+    const scrolledControls = scrolledView.container.querySelector<HTMLElement>("[data-compact-file-controls]");
+    expect(scrolledControls).not.toBeNull();
+    if (!scrolledControls) return;
+    expect(within(scrolledControls).queryByRole("button", { name: /Sort files by/ })).not.toBeInTheDocument();
   });
 });
 

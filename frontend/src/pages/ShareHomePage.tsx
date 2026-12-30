@@ -465,6 +465,7 @@ export default function ShareHomePage() {
             scrollElement={scrollElement}
             setScrollElement={setScrollElement}
             mobileChromeHeight={isMobile ? chromeHeight : 0}
+            isScrolled={isScrolled}
             onRefresh={() => { void handleRefresh(); }}
             onFileClick={handleFileClick}
             onFileContextMenu={handleFileContextMenu}

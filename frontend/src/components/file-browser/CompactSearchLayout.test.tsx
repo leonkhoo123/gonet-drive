@@ -148,12 +148,12 @@ function searchState(isSearchOpen: boolean) {
 }
 
 function snapshot(container: HTMLElement) {
-  const header = container.querySelector<HTMLElement>("[data-desktop-file-header]");
+  const controls = container.querySelector<HTMLElement>("[data-compact-file-controls]");
   const firstRow = document.getElementById("file-item-0");
   const secondRow = document.getElementById("file-item-1");
-  if (!header || !firstRow || !secondRow) throw new Error("Expected header and first two rows to render");
+  if (!controls || !firstRow || !secondRow) throw new Error("Expected controls and first two rows to render");
   return {
-    header: header.getAttribute("class") ?? "",
+    controls: controls.getAttribute("class") ?? "",
     firstRow: firstRow.getAttribute("class") ?? "",
     secondRow: secondRow.getAttribute("class") ?? "",
   };
@@ -174,7 +174,7 @@ describe.each(listVariants)("$name compact search layout stability", (variant) =
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
   });
 
-  it.each<"list" | "grid">(["list", "grid"])("keeps header and %s rows stable across search open/closed at 800px", (viewMode) => {
+  it.each<"list" | "grid">(["list", "grid"])("keeps controls and %s rows stable across search open/closed at 800px", (viewMode) => {
     const closedOverrides = searchState(false);
     const openOverrides = searchState(true);
     const view = renderList(variant.render(closedOverrides, viewMode));
@@ -187,7 +187,8 @@ describe.each(listVariants)("$name compact search layout stability", (variant) =
     );
     const open = snapshot(view.container);
 
-    expect(open.header).toBe(closed.header);
+    expect(view.container.querySelector("[data-desktop-file-header]")).not.toBeInTheDocument();
+    expect(open.controls).toBe(closed.controls);
     expect(open.firstRow).toBe(closed.firstRow);
     expect(open.secondRow).toBe(closed.secondRow);
     if (viewMode === "list") {

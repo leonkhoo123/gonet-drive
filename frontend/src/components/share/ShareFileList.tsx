@@ -18,7 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePreferences } from "@/context/PreferencesContext";
 import { LongPressPreviewModal } from "@/components/custom/LongPressPreviewModal";
 import FileSearchBar from "@/components/home/FileSearchBar";
-import { MobileSortControl } from "@/components/file-browser/MobileSortControl";
+import { CompactFileListControls } from "@/components/file-browser/CompactFileListControls";
+import { COMPACT_CONTROLS_INSET } from "@/components/file-browser/compactControlsLayout";
 import { DesktopSortByDropdown } from "@/components/file-browser/DesktopSortByDropdown";
 import { useViewportLayout } from "@/hooks/useViewportLayout";
 import { isShareRecycleBin } from "./shareAccess";
@@ -90,6 +91,7 @@ interface ShareFileListProps {
   scrollElement: HTMLDivElement | null;
   setScrollElement: React.Dispatch<React.SetStateAction<HTMLDivElement | null>>;
   mobileChromeHeight: number;
+  isScrolled?: boolean;
   onRefresh: () => void;
   onFileClick: (fileInfo: FileInterface, index: number, event: React.MouseEvent, modality: InputModality) => void;
   onFileDoubleClick: (fileInfo: FileInterface) => void;
@@ -137,6 +139,7 @@ export default function ShareFileList({
   scrollElement,
   setScrollElement,
   mobileChromeHeight,
+  isScrolled = false,
   onRefresh,
   onFileClick,
   onFileDoubleClick,
@@ -307,6 +310,9 @@ export default function ShareFileList({
         }`}
       >
         <div className="md:hidden" style={{ height: mobileChromeHeight || 144 }} aria-hidden="true" />
+        {isCompact && (
+          <div data-compact-controls-spacer style={{ height: COMPACT_CONTROLS_INSET }} aria-hidden="true" />
+        )}
         <FileListSkeleton viewMode={viewMode} useMobileRows={useMobileRows} />
       </div>
 
@@ -317,6 +323,9 @@ export default function ShareFileList({
         }`}
       >
         <div className="md:hidden" style={{ height: mobileChromeHeight || 144 }} aria-hidden="true" />
+        {isCompact && !error && !accessDenied && (
+          <div data-compact-controls-spacer style={{ height: COMPACT_CONTROLS_INSET }} aria-hidden="true" />
+        )}
         {accessDenied ? (
           <div role="alert" className="flex flex-col items-center justify-center h-full text-muted-foreground min-h-[50vh] px-6 text-center">
             <ShieldAlert className="h-12 w-12 mb-4 text-destructive" />
@@ -482,66 +491,75 @@ export default function ShareFileList({
       )}
 
       {/* Table Header */}
-      <div
-        data-desktop-file-header
-        className="hidden md:flex items-center border-b font-semibold py-3 md:py-0 md:h-9 md:pointer-coarse:h-11 px-4 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent"
-      >
-        {isSearchOpen ? (
-          <FileSearchBar
-            query={searchQuery}
-            caseSensitive={searchCaseSensitive}
-            onQueryChange={onSearchQueryChange}
-            onToggleCaseSensitive={onToggleSearchCaseSensitive}
-            onClose={onSearchClose}
-          />
-        ) : isCompact ? (
-          <MobileSortControl
-            sortField={sortField}
-            setSortField={setSortField}
-            sortOrder={sortOrder}
-            setSortOrder={setSortOrder}
-            disabled={isSelectionMode}
-            className="mt-0 flex-1"
-          />
-        ) : viewMode === 'list' ? (
-          <>
-            <div 
-              className="flex-1 text-left text-muted-foreground flex items-center cursor-pointer hover:text-foreground transition-colors group"
-              onClick={() => onSortChange?.('name')}
-            >
-              Name
-              {sortField === 'name' && (
-                sortOrder === 'asc' ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />
-              )}
-            </div>
-            <div 
-              className="w-24 md:w-32 hidden lg:flex justify-end text-muted-foreground items-center cursor-pointer hover:text-foreground transition-colors group"
-              onClick={() => onSortChange?.('size')}
-            >
-              Size
-              {sortField === 'size' && (
-                sortOrder === 'asc' ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />
-              )}
-            </div>
-            <div 
-              className="w-32 md:w-48 hidden lg:flex justify-end text-muted-foreground items-center cursor-pointer hover:text-foreground transition-colors group"
-              onClick={() => onSortChange?.('modified')}
-            >
-              Last Modified
-              {sortField === 'modified' && (
-                sortOrder === 'asc' ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />
-              )}
-            </div>
-          </>
-        ) : (
-          <DesktopSortByDropdown
-            sortField={sortField}
-            setSortField={setSortField}
-            sortOrder={sortOrder}
-            setSortOrder={setSortOrder}
-          />
-        )}
-      </div>
+      {!isCompact && (
+        <div
+          data-desktop-file-header
+          className="hidden md:flex items-center border-b font-semibold py-3 md:py-0 md:h-9 md:pointer-coarse:h-11 px-4 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent"
+        >
+          {isSearchOpen ? (
+            <FileSearchBar
+              query={searchQuery}
+              caseSensitive={searchCaseSensitive}
+              onQueryChange={onSearchQueryChange}
+              onToggleCaseSensitive={onToggleSearchCaseSensitive}
+              onClose={onSearchClose}
+            />
+          ) : viewMode === 'list' ? (
+            <>
+              <div 
+                className="flex-1 text-left text-muted-foreground flex items-center cursor-pointer hover:text-foreground transition-colors group"
+                onClick={() => onSortChange?.('name')}
+              >
+                Name
+                {sortField === 'name' && (
+                  sortOrder === 'asc' ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />
+                )}
+              </div>
+              <div 
+                className="w-24 md:w-32 hidden lg:flex justify-end text-muted-foreground items-center cursor-pointer hover:text-foreground transition-colors group"
+                onClick={() => onSortChange?.('size')}
+              >
+                Size
+                {sortField === 'size' && (
+                  sortOrder === 'asc' ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />
+                )}
+              </div>
+              <div 
+                className="w-32 md:w-48 hidden lg:flex justify-end text-muted-foreground items-center cursor-pointer hover:text-foreground transition-colors group"
+                onClick={() => onSortChange?.('modified')}
+              >
+                Last Modified
+                {sortField === 'modified' && (
+                  sortOrder === 'asc' ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />
+                )}
+              </div>
+            </>
+          ) : (
+            <DesktopSortByDropdown
+              sortField={sortField}
+              setSortField={setSortField}
+              sortOrder={sortOrder}
+              setSortOrder={setSortOrder}
+            />
+          )}
+        </div>
+      )}
+
+      {isCompact && !isLoading && !error && !accessDenied && (
+        <CompactFileListControls
+          isScrolled={isScrolled}
+          isSelectionMode={isSelectionMode}
+          isSearchOpen={isSearchOpen}
+          searchProps={{
+            query: searchQuery,
+            caseSensitive: searchCaseSensitive,
+            onQueryChange: onSearchQueryChange,
+            onToggleCaseSensitive: onToggleSearchCaseSensitive,
+            onClose: onSearchClose,
+          }}
+          sortProps={{ sortField, setSortField, sortOrder, setSortOrder }}
+        />
+      )}
 
       <ContextMenu>
         <ContextMenuTrigger asChild>

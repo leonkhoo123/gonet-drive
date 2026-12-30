@@ -290,8 +290,8 @@ export function MobileFileListItem({
                 // Tighten the gap between the sort row and the first list item
                 // while keeping the following row rhythm unchanged. On mobile,
                 // search has its own bottom spacing, so keep the normal row
-                // padding there. Compact mode searches from the fixed-height
-                // desktop header, so keep tightening to avoid shifting rows.
+                // padding there. Compact mode reserves its own floating-control
+                // top inset, so keep tightening there to avoid shifting rows.
                 index === 0 && (!isSearchOpen || isCompact) && "min-h-[62px] pt-0",
                 // Bottom divider starts after the preview area, like a row bottom border.
                 "after:pointer-events-none after:absolute after:bottom-0 after:right-4 after:h-px after:content-['']",
