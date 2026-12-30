@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/leonkhoo123/gonet-auth/audit"
@@ -23,15 +24,31 @@ type DatabaseConfig struct {
 	StorageLimit    int64  `json:"storage_limit"`
 }
 
-var DB *sql.DB
-var AppCloudConfig *DatabaseConfig
+var (
+	DB             *sql.DB
+	AppCloudConfig *DatabaseConfig
+	cloudConfigMu  sync.RWMutex
+)
+
+// GetAppCloudConfig returns the current cloud config snapshot in a race-safe way.
+func GetAppCloudConfig() *DatabaseConfig {
+	cloudConfigMu.RLock()
+	defer cloudConfigMu.RUnlock()
+	return AppCloudConfig
+}
+
+func setAppCloudConfig(cfg *DatabaseConfig) {
+	cloudConfigMu.Lock()
+	AppCloudConfig = cfg
+	cloudConfigMu.Unlock()
+}
 
 func RefreshCloudConfigCache() error {
 	cfg, err := GetCloudConfig()
 	if err != nil {
 		return err
 	}
-	AppCloudConfig = cfg
+	setAppCloudConfig(cfg)
 	return nil
 }
 
@@ -103,11 +120,11 @@ func InitDB(workDir string) {
 		uploadChunkSize, _ := strconv.ParseInt(AppConfig.Defaults.UploadChunkSize, 10, 64)
 		storageLimit, _ := strconv.ParseInt(AppConfig.Defaults.StorageLimit, 10, 64)
 
-		AppCloudConfig = &DatabaseConfig{
+		setAppCloudConfig(&DatabaseConfig{
 			ServiceName:     AppConfig.Defaults.ServiceName,
 			UploadChunkSize: uploadChunkSize * 1024 * 1024,
 			StorageLimit:    storageLimit * 1024 * 1024,
-		}
+		})
 	}
 }
 

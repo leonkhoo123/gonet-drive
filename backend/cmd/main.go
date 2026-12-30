@@ -45,6 +45,7 @@ import (
 	"go-file-server/internal/repository"
 	"go-file-server/internal/schedule"
 	"go-file-server/internal/service"
+	"go-file-server/internal/spa"
 	"go-file-server/internal/state"
 	"go-file-server/internal/storage"
 	"go-file-server/internal/ws"
@@ -231,6 +232,7 @@ func main() {
 			}
 		}
 	}
+	spa.ConfigureTrustedProxies(trustedProxyCIDRs)
 	controller.ConfigureTrustedProxies(trustedProxyCIDRs, cfg.Server.AppEnv)
 
 	// Start rate limiter cleanup schedulers (Finding 6.1)
@@ -252,6 +254,25 @@ func main() {
 	}
 
 	fileServer := http.FileServer(http.FS(distFS))
+	indexHTML, indexFallback, err := spa.LoadIndex(distFS)
+	if err != nil {
+		logger.L.Fatal("failed to load embedded index.html", "err", err)
+	}
+	if indexFallback {
+		logger.L.Warn("embedded index.html not found; serving minimal fallback HTML")
+	}
+
+	serveIndex := func(c *gin.Context) {
+		rendered := spa.RenderIndex(
+			indexHTML,
+			spa.ServiceName(),
+			spa.RequestScheme(c.Request),
+			spa.RequestHost(c.Request),
+		)
+		c.Header("Cache-Control", "no-cache")
+		c.Header("Vary", "Host, X-Forwarded-Host, X-Forwarded-Proto")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", rendered)
+	}
 
 	router.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
@@ -261,13 +282,17 @@ func main() {
 			return
 		}
 
+		if path == "/index.html" {
+			serveIndex(c)
+			return
+		}
+
 		if _, err := fs.Stat(distFS, strings.TrimPrefix(path, "/")); err == nil {
 			fileServer.ServeHTTP(c.Writer, c.Request)
 			return
 		}
 
-		c.Request.URL.Path = "/"
-		fileServer.ServeHTTP(c.Writer, c.Request)
+		serveIndex(c)
 	})
 
 	srv := &http.Server{
@@ -310,7 +335,7 @@ func main() {
 // @Failure      500  {object}  map[string]interface{}
 // @Router       /api/health [get]
 func healthHandler(c *gin.Context) {
-	cloudConfig := config.AppCloudConfig
+	cloudConfig := config.GetAppCloudConfig()
 	if cloudConfig == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "cloud config not available"})
 		return
