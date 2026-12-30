@@ -310,10 +310,7 @@ export function MobileFileListItem({
               includeCorrupt={false}
               includePinned={false}
               sharedVariant="badge"
-              className={cn(
-                "absolute top-3 z-10",
-                isSelectionMode ? "left-2" : "right-2",
-              )}
+              className="absolute right-2 top-3 z-10"
             />
             <div className="w-full min-w-0" data-file-preview-wrapper>
               <FilePreview file={file} isHidden={isHidden} viewMode={viewMode} allowRecycleBinAlias={allowRecycleBinAlias} />

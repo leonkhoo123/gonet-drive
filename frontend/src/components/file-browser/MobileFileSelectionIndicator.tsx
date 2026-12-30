@@ -33,7 +33,7 @@ export function MobileFileSelectionIndicator({
       className={cn(
         "z-10 size-12 shrink-0 touch-manipulation rounded-full p-0 active:scale-95 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         viewMode === "list" && "absolute left-0 top-1/2 -translate-y-1/2",
-        viewMode === "grid" && "absolute right-7 top-7 items-start justify-end",
+        viewMode === "grid" && "absolute left-2 top-3 items-start justify-start",
       )}
       aria-label={label}
       title={label}

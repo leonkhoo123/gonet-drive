@@ -327,7 +327,7 @@ describe("MobileFileListItem", () => {
     expect(screen.getByText("Unavailable")).toHaveAttribute("title", "Folder item count is unavailable");
   });
 
-  it("places a grid selection circle inside the top-right thumbnail area and relocates the shared indicator top-left", () => {
+  it("places a grid selection circle inside the top-left thumbnail area while keeping the shared indicator top-right", () => {
     renderItem({ ...file, isShared: true, type: "dir", item_count: 24 }, {
       viewMode: "grid",
       isSelected: true,
@@ -337,21 +337,24 @@ describe("MobileFileListItem", () => {
     const selection = screen.getByRole("button", { name: `Deselect ${file.name}` });
     expect(selection).toHaveClass(
       "absolute",
-      "right-7",
-      "top-7",
+      "left-2",
+      "top-3",
       "items-start",
-      "justify-end",
+      "justify-start",
       "size-12",
     );
-    expect(selection).not.toHaveClass("-left-3", "-top-3", "justify-start", "right-4", "top-4");
+    expect(selection).not.toHaveClass("-left-3", "-top-3", "justify-end", "right-7", "top-7", "right-4", "top-4");
     const tick = selection.firstElementChild;
     expect(tick).toHaveClass("size-6", "border-primary", "bg-primary");
     // 48px tappable hit area around the 24px tick.
     expect(selection).toHaveClass("size-12");
     expect(tick).toHaveClass("size-6");
     const shared = screen.getByRole("img", { name: "Shared" });
-    expect(shared.parentElement).toHaveClass("absolute", "left-2", "top-3");
-    expect(shared.parentElement).not.toHaveClass("right-2");
+    expect(shared.parentElement).toHaveClass("absolute", "right-2", "top-3", "z-10");
+    expect(shared.parentElement).not.toHaveClass("left-2");
+    // Tick (top-left) and shared badge (top-right) stay on opposite sides.
+    expect(selection).toHaveClass("left-2");
+    expect(selection).not.toHaveClass("right-2", "right-7");
 
     const row = document.getElementById("file-item-2");
     expect(row).toHaveClass("flex-col", "bg-transparent", "p-3", "overflow-hidden");
@@ -419,8 +422,8 @@ describe("MobileFileListItem", () => {
     view.rerender(<MobileFileListItem {...baseProps} isSelectionMode isSelected={false} />);
     const unselectedButton = screen.getByRole("button", { name: `Select ${mediaFile.name}` });
     expect(unselectedButton).toBeVisible();
-    expect(unselectedButton).toHaveClass("absolute", "right-7", "top-7", "items-start", "justify-end", "size-12");
-    expect(unselectedButton).not.toHaveClass("-left-3", "-top-3", "justify-start", "right-4", "top-4");
+    expect(unselectedButton).toHaveClass("absolute", "left-2", "top-3", "items-start", "justify-start", "size-12");
+    expect(unselectedButton).not.toHaveClass("-left-3", "-top-3", "justify-end", "right-7", "top-7", "right-4", "top-4");
     expect(unselectedButton).toHaveAttribute("aria-pressed", "false");
     expect(unselectedButton.firstElementChild).toHaveClass(
       "border-muted-foreground/50",
