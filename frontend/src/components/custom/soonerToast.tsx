@@ -26,13 +26,18 @@ const WarningIcon = () => (
     </div>
 );
 
+const toastClassName =
+  'sonner-toast-custom group toast p-4 rounded-3xl md:rounded-xl shadow-lg ring-1 ring-border/50 w-80 text-base flex items-center bg-gradient-to-r from-background via-background to-primary/[0.02]';
+
 export const SonnerToastCustom = (props: ToasterProps) => {
   const { theme } = useTheme();
+  const { className, ...rest } = props;
 
   return (
-    <Toaster 
-      position="bottom-center" 
+    <Toaster
+      position="bottom-center"
       offset={100}
+      mobileOffset={{ bottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
       duration={2500}
       theme={theme}
       icons={{
@@ -42,18 +47,18 @@ export const SonnerToastCustom = (props: ToasterProps) => {
         warning: <WarningIcon />,
       }}
       toastOptions={{
-        className: 'p-4 rounded-3xl md:rounded-xl shadow-lg ring-1 ring-border/50 w-80 text-base flex items-center bg-gradient-to-r from-background via-background to-primary/[0.02]',
+        className: toastClassName,
         classNames: {
-          toast: 'group toast p-4 rounded-3xl md:rounded-xl shadow-lg ring-1 ring-border/50 w-80 text-base flex items-center bg-gradient-to-r from-background via-background to-primary/[0.02]',
           icon: 'mr-4',
           content: 'ml-1',
         },
-        style: { 
-            gap: '16px',
-            padding: '16px'
+        style: {
+          gap: '16px',
+          padding: '16px',
         },
       }}
-      {...props}
+      {...rest}
+      className={['sonner-toaster-custom', className].filter(Boolean).join(' ')}
     />
   );
 };
