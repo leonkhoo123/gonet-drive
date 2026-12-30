@@ -210,7 +210,7 @@ describe.each(listVariants)("compact $name file list controls", (variant) => {
 
     const spacer = view.container.querySelector<HTMLElement>("[data-compact-controls-spacer]");
     expect(spacer).not.toBeNull();
-    expect(spacer).toHaveStyle({ height: "48px" });
+    expect(spacer).toHaveStyle({ height: "40px" });
   });
 
   it("hides compact controls while loading or in error state", () => {
