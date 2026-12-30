@@ -350,7 +350,7 @@ export default function TextViewerModal({ file, isOpen, onClose, editable = fals
           "relative flex flex-col bg-background shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200",
           isEditing
             ? "w-full h-full max-w-none border-0 rounded-none"
-            : "w-full max-w-5xl h-[90vh] border rounded-xl",
+            : "w-full max-w-5xl h-[90vh] border rounded-3xl md:rounded-xl",
         )}
         onClick={(e) => { e.stopPropagation(); }}
       >

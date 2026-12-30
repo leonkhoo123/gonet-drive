@@ -325,7 +325,7 @@ export const VideoControls = memo(function VideoControls({
             : "opacity-0 translate-x-3 pointer-events-none"
         }`}
       >
-        <div className={`flex w-[calc(100vw-7rem)] max-w-sm flex-col gap-2 rounded-md px-3 py-2 ${PANEL}`}>
+        <div className={`flex w-[calc(100vw-7rem)] max-w-sm flex-col gap-2 rounded-3xl md:rounded-md px-3 py-2 ${PANEL}`}>
           <div className="flex items-center justify-between text-xs">
             <span className="opacity-80">Speed</span>
             <span className="font-semibold tabular-nums">{playbackRate}x</span>
@@ -366,7 +366,7 @@ export const VideoControls = memo(function VideoControls({
             : "opacity-0 translate-x-3 pointer-events-none"
         }`}
       >
-        <div className={`flex w-[calc(100vw-7rem)] max-w-sm flex-col gap-2 rounded-md px-3 py-2 ${PANEL}`}>
+        <div className={`flex w-[calc(100vw-7rem)] max-w-sm flex-col gap-2 rounded-3xl md:rounded-md px-3 py-2 ${PANEL}`}>
           <div className="flex items-center justify-between text-xs">
             <span className="opacity-80">Quality</span>
             <span className="font-semibold">

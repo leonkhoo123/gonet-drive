@@ -42,9 +42,9 @@ export const SonnerToastCustom = (props: ToasterProps) => {
         warning: <WarningIcon />,
       }}
       toastOptions={{
-        className: 'p-4 rounded-xl shadow-lg ring-1 ring-border/50 w-80 text-base flex items-center bg-gradient-to-r from-background via-background to-primary/[0.02]',
+        className: 'p-4 rounded-3xl md:rounded-xl shadow-lg ring-1 ring-border/50 w-80 text-base flex items-center bg-gradient-to-r from-background via-background to-primary/[0.02]',
         classNames: {
-          toast: 'group toast p-4 rounded-xl shadow-lg ring-1 ring-border/50 w-80 text-base flex items-center bg-gradient-to-r from-background via-background to-primary/[0.02]',
+          toast: 'group toast p-4 rounded-3xl md:rounded-xl shadow-lg ring-1 ring-border/50 w-80 text-base flex items-center bg-gradient-to-r from-background via-background to-primary/[0.02]',
           icon: 'mr-4',
           content: 'ml-1',
         },

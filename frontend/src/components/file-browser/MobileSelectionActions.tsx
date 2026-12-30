@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 export type MobileSelectionActionMode = "owner" | "share-modify" | "share-readonly";
 
 const mobileActionButtonClass =
-  "flex h-14 w-[3.25rem] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1";
+  "flex h-11 w-[3.25rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 py-0";
 const mobileActionLabelClass = "whitespace-nowrap text-[10px] leading-none font-medium";
 
 interface MobileSelectionActionsProps {
@@ -60,7 +60,7 @@ export function MobileSelectionActions({
       aria-label="Selected file actions"
       data-mobile-selection-actions
       onClick={(event) => { event.stopPropagation(); }}
-      className="mobile-chrome-surface absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border border-border/60 p-1 text-card-foreground md:hidden"
+      className="mobile-chrome-surface absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center justify-center gap-1 rounded-full border border-border/60 px-1 py-0.5 text-card-foreground md:hidden"
     >
       {canModify && !inRecycleBin && (
         <Button

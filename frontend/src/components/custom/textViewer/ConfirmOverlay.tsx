@@ -23,7 +23,7 @@ export function ConfirmOverlay({ state, onCancel }: { state: ConfirmState; onCan
       onClick={(e) => { e.stopPropagation(); onCancel(); }}
     >
       <div
-        className="w-full max-w-md bg-background border rounded-xl shadow-2xl p-5"
+        className="w-full max-w-md bg-background border rounded-3xl md:rounded-xl shadow-2xl p-5"
         onClick={(e) => { e.stopPropagation(); }}
       >
         <div className="flex items-start gap-3">

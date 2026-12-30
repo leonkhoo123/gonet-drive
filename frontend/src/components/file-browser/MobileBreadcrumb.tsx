@@ -29,7 +29,6 @@ export function MobileBreadcrumb({
   const scrollRef = useRef<HTMLDivElement>(null);
   const pathKey = `${rootLabel}\u0000${segments.map((segment) => `${segment.path}:${segment.label}`).join("\u0000")}`;
   const isRootCurrent = segments.length === 0;
-  const showRootLabel = isRootCurrent || rootLabel.length <= 10;
 
   useLayoutEffect(() => {
     const scrollContainer = scrollRef.current;
@@ -46,55 +45,74 @@ export function MobileBreadcrumb({
       aria-label="Current folder path"
       data-mobile-breadcrumb
       className={cn(
-        "mobile-chrome-surface mt-1.5 min-w-0 rounded-full border transition-[background-color,box-shadow,border-color] duration-200",
+        "mobile-chrome-surface mt-1.5 flex min-w-0 items-center rounded-full border transition-[background-color,box-shadow,border-color] duration-200",
         isScrolled ? "border-border/60" : "border-border/40",
       )}
     >
       <div
-        ref={scrollRef}
-        data-mobile-breadcrumb-scroll
-        className="scrollbar-hide flex min-w-0 items-center overflow-x-auto overscroll-x-contain px-1"
+        data-mobile-breadcrumb-root-group
+        className="flex shrink-0 items-center pl-1"
       >
         <button
           type="button"
+          data-mobile-breadcrumb-root
           onClick={() => { navigate(rootPath); }}
           aria-current={isRootCurrent ? "page" : undefined}
           aria-label={rootLabel}
           title={rootLabel}
           className={cn(
-            "mobile-chrome-bg sticky left-0 z-10 flex h-11 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-base leading-6 transition-colors",
+            "mobile-chrome-bg flex h-10 min-w-0 shrink-0 items-center rounded-full px-2.5 text-sm leading-5 transition-colors",
             isRootCurrent
-              ? "font-semibold text-primary"
-              : "font-medium text-foreground hover:bg-muted",
+              ? "gap-1.5 font-medium text-primary"
+              : "font-normal text-foreground hover:bg-muted",
           )}
         >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center [&>svg]:h-5 [&>svg]:w-5">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">
             {rootIcon}
           </span>
-          <span className={cn("truncate", showRootLabel ? "max-w-36" : "sr-only")}>{rootLabel}</span>
+          {isRootCurrent ? (
+            <span data-mobile-breadcrumb-root-label className="truncate max-w-36">{rootLabel}</span>
+          ) : null}
         </button>
-
-        {segments.map((segment) => (
-          <div key={segment.path} className="flex shrink-0 items-center">
-            <ChevronRight className="mx-0.5 h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden="true" />
-            <button
-              type="button"
-              onClick={() => { navigate(segment.path); }}
-              aria-current={segment.isCurrent ? "page" : undefined}
-              title={segment.label}
-              className={cn(
-                "flex h-11 max-w-44 items-center rounded-full px-3 text-base leading-6 transition-colors",
-                segment.isCurrent
-                  ? "font-semibold text-primary"
-                  : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-                segment.isHidden && "opacity-60",
-              )}
-            >
-              <span className="truncate">{segment.label}</span>
-            </button>
-          </div>
-        ))}
+        {segments.length > 0 ? (
+          <ChevronRight
+            data-mobile-breadcrumb-root-separator
+            className="mx-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/60"
+            aria-hidden="true"
+          />
+        ) : null}
       </div>
+
+      {segments.length > 0 ? (
+        <div
+          ref={scrollRef}
+          data-mobile-breadcrumb-scroll
+          className="scrollbar-hide flex min-w-0 flex-1 items-center overflow-x-auto overscroll-x-contain pr-1"
+        >
+          {segments.map((segment, index) => (
+            <div key={segment.path} className="flex shrink-0 items-center">
+              <button
+                type="button"
+                onClick={() => { navigate(segment.path); }}
+                aria-current={segment.isCurrent ? "page" : undefined}
+                title={segment.label}
+                className={cn(
+                  "flex h-10 max-w-44 items-center rounded-full px-2.5 text-sm leading-5 transition-colors",
+                  segment.isCurrent
+                    ? "font-medium text-primary"
+                    : "font-normal text-muted-foreground hover:bg-muted hover:text-foreground",
+                  segment.isHidden && "opacity-60",
+                )}
+              >
+                <span className="truncate">{segment.label}</span>
+              </button>
+              {index < segments.length - 1 ? (
+                <ChevronRight className="mx-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden="true" />
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </nav>
   );
 }

@@ -32,7 +32,7 @@ export function MobileClipboardToast({
     >
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <Clipboard className="h-5 w-5 shrink-0 text-muted-foreground" />
-        <span className="truncate text-sm sm:text-base font-medium">
+        <span className="truncate text-sm sm:text-base font-normal">
           {clipboardItemsCount} item(s) {operation === 'cut' ? 'cut' : 'copied'}
         </span>
       </div>
@@ -40,7 +40,7 @@ export function MobileClipboardToast({
       <Button
         size="sm"
         variant="default"
-        className="h-9 shrink-0 px-4 sm:px-6 text-sm rounded-full font-medium"
+        className="h-9 shrink-0 px-4 sm:px-6 text-sm rounded-full font-normal"
         onClick={(e) => {
           e.stopPropagation();
           if (!pasteDisabled) void onPaste();

@@ -223,7 +223,7 @@ export function MobileFileListItem({
   const filename = (
     <TruncatedText
       text={displayName}
-      className="min-w-0 flex-1 text-base font-medium leading-6 text-foreground"
+      className="min-w-0 flex-1 text-base font-normal leading-6 text-foreground"
     />
   );
 

@@ -33,7 +33,7 @@ export default function MobileSelectionToolbar({
       <div className="flex items-center gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel} className="h-12 px-2" title="Cancel Selection">
           <ArrowLeft className="h-8 w-8 mr-2" />
-          <span className="font-semibold text-lg">{selectedItemsSize} item(s)</span>
+          <span className="font-normal text-lg">{selectedItemsSize} item(s)</span>
         </Button>
       </div>
 

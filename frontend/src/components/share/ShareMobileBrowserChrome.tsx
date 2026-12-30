@@ -138,7 +138,7 @@ export function ShareMobileBrowserChrome({
       <DropdownMenuLabel className="font-normal">
         <div className="flex items-center gap-2 text-foreground">
           <Users className="h-4 w-4 shrink-0 text-primary" />
-          <span className="truncate font-semibold">{serviceName ?? "GoNet Drive"}</span>
+          <span data-share-service-name className="truncate font-semibold">{serviceName ?? "GoNet Drive"}</span>
         </div>
         <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground" title={`API: ${isHealthConnected ? "Connected" : "Disconnected"}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${isHealthConnected ? "bg-green-500" : "bg-red-500"}`} />

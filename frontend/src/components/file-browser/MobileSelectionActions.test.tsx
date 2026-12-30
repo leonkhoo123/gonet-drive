@@ -56,6 +56,20 @@ describe("MobileSelectionActions", () => {
     }
   });
 
+  it("keeps the bottom toolbar vertically compact while preserving touch targets", () => {
+    renderActions({ selectedCount: 2 });
+
+    const toolbar = screen.getByRole("toolbar", { name: "Selected file actions" });
+    expect(toolbar).toHaveClass("px-1", "py-0.5");
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(5);
+    for (const button of buttons) {
+      expect(button).toHaveClass("h-11", "gap-0.5", "py-0");
+      expect(button).not.toHaveClass("h-14");
+    }
+  });
+
   it("shows Download and More labels for read-only shares", () => {
     renderActions({ mode: "share-readonly" });
 

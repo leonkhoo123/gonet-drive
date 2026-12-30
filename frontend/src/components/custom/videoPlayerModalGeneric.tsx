@@ -369,7 +369,7 @@ const VideoPlayerModalGeneric: React.FC<VideoPlayerModalProps> = ({
     >
       <div
         ref={containerRef}
-        className="relative flex w-full max-w-5xl flex-col items-center justify-center overflow-hidden rounded-xl bg-black shadow-2xl"
+        className="relative flex w-full max-w-5xl flex-col items-center justify-center overflow-hidden rounded-3xl md:rounded-xl bg-black shadow-2xl"
         onClick={(e) => { e.stopPropagation(); }}
         onMouseLeave={handleMouseLeave}
         onMouseMove={handleMouseMove}

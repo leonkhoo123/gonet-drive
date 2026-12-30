@@ -57,7 +57,7 @@ export default function FileSearchBar({
           onToggleCaseSensitive();
           inputRef.current?.focus();
         }}
-        className={`h-10 md:h-6 px-2 md:px-1.5 text-xs font-semibold ${caseSensitive ? "text-foreground" : "text-muted-foreground"}`}
+        className={`h-10 md:h-6 px-2 md:px-1.5 text-xs font-normal md:font-semibold ${caseSensitive ? "text-foreground" : "text-muted-foreground"}`}
         title={caseSensitive ? "Case sensitive search is ON" : "Case sensitive search is OFF"}
       >
         Aa

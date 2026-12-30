@@ -132,7 +132,7 @@ export function MobileFileBrowserChrome({
                 </Button>
                 <span
                   data-selection-count
-                  className="min-w-0 truncate pr-4 text-base font-semibold leading-6 text-foreground"
+                  className="min-w-0 truncate pr-4 text-base font-normal leading-6 text-foreground"
                   aria-live="polite"
                 >
                   {isScrolled ? String(selectedCount) : `${String(selectedCount)} selected`}
@@ -142,7 +142,7 @@ export function MobileFileBrowserChrome({
                 type="button"
                 variant="ghost"
                 className={cn(
-                  "h-[3.25rem] shrink-0 rounded-full px-4 text-base font-semibold text-foreground",
+                  "h-[3.25rem] shrink-0 rounded-full px-4 text-base font-normal text-foreground",
                   isScrolled && "mobile-chrome-surface border border-border/60",
                 )}
                 onClick={onCancelSelection}

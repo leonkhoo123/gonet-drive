@@ -76,7 +76,7 @@ export const EventInspector = memo(function EventInspector({
   const [start, end] = span;
 
   return (
-    <div className={`absolute bottom-44 left-1/2 -translate-x-1/2 z-40 flex flex-col gap-1 rounded-md px-3 py-2 ${PANEL}`}>
+    <div className={`absolute bottom-44 left-1/2 -translate-x-1/2 z-40 flex flex-col gap-1 rounded-3xl md:rounded-md px-3 py-2 ${PANEL}`}>
       <div className="flex items-center justify-between gap-4 text-xs">
         <span className="opacity-70">
           Selected · {preciseTime(start)} → {preciseTime(end)}

@@ -58,7 +58,7 @@ function StorageIndicator({
   );
 
   const header = (dimmed = false) => (
-    <div className={`flex items-center gap-2 text-sm font-medium text-muted-foreground mb-2 ${dimmed ? "opacity-50" : ""}`}>
+    <div className={`flex items-center gap-2 text-sm font-normal text-muted-foreground mb-2 md:font-medium ${dimmed ? "opacity-50" : ""}`}>
       <span className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10 text-primary">
         <Cloud className="h-3.5 w-3.5" />
       </span>
@@ -73,8 +73,8 @@ function StorageIndicator({
         <Progress value={0} className="h-2 mb-2 bg-muted/50" />
         <div className="flex justify-between items-end">
           <div className="flex flex-col gap-1 text-xs text-muted-foreground opacity-50">
-            <div><span className="font-medium">...</span> of <span className="font-medium">...</span> used</div>
-            <div><span className="font-medium">...</span> left</div>
+            <div><span className="font-normal md:font-medium">...</span> of <span className="font-normal md:font-medium">...</span> used</div>
+            <div><span className="font-normal md:font-medium">...</span> left</div>
           </div>
           {indicators}
         </div>
@@ -90,7 +90,7 @@ function StorageIndicator({
         {header()}
         <div className="flex justify-between items-end">
           <div className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{usedFormatted}</span> used
+            <span className="font-normal text-foreground md:font-medium">{usedFormatted}</span> used
           </div>
           {indicators}
         </div>
@@ -112,8 +112,8 @@ function StorageIndicator({
       />
       <div className="flex justify-between items-end">
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-          <div><span className="font-medium text-foreground">{usedFormatted}</span> of <span className="font-medium text-foreground">{limitFormatted}</span> used</div>
-          <div><span className="font-medium text-foreground">{leftFormatted}</span> left</div>
+          <div><span className="font-normal text-foreground md:font-medium">{usedFormatted}</span> of <span className="font-normal text-foreground md:font-medium">{limitFormatted}</span> used</div>
+          <div><span className="font-normal text-foreground md:font-medium">{leftFormatted}</span> left</div>
         </div>
         {indicators}
       </div>
@@ -243,7 +243,7 @@ export default function HomeSidebar({ isOpen, onClose, isWsConnected, isHealthCo
               onClick={() => { handleNavigate("/home"); }}
             >
               <Logo className="h-11 w-11 md:h-8 md:w-8 object-contain shrink-0" />
-              <h1 className="text-xl font-bold text-foreground tracking-tight">{titleName ?? "GoNet Drive"}</h1>
+              <h1 data-server-name className="text-xl font-bold text-foreground tracking-tight">{titleName ?? "GoNet Drive"}</h1>
             </div>
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="icon" className="lg:hidden h-12 w-12 text-muted-foreground hover:text-foreground shrink-0" onClick={onClose}>
@@ -294,7 +294,7 @@ export default function HomeSidebar({ isOpen, onClose, isWsConnected, isHealthCo
                 <div className="h-px bg-border mx-3 my-3" />
                 <div className="flex items-center gap-2 px-3 pb-1">
                   <Pin className="h-4 w-4 text-gray-500 shrink-0" />
-                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Pinned</span>
+                  <span className="text-xs font-normal text-muted-foreground uppercase tracking-wider md:font-medium">Pinned</span>
                   <div className="flex-1" />
                   <Button
                     variant="ghost"

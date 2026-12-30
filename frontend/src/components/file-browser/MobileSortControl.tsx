@@ -38,7 +38,7 @@ const sortRadioItemClass =
 function SortOptions({ sortField, sortOrder = "asc", setSortField, setSortOrder }: MobileSortProps) {
   return (
     <>
-      <DropdownMenuLabel className="text-sm text-muted-foreground">Sort by</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-sm font-normal text-muted-foreground">Sort by</DropdownMenuLabel>
       <DropdownMenuRadioGroup
         value={sortField ?? "name"}
         onValueChange={(value) => { setSortField?.(value as SortField); }}
@@ -48,7 +48,7 @@ function SortOptions({ sortField, sortOrder = "asc", setSortField, setSortOrder 
         <DropdownMenuRadioItem value="modified" className={sortRadioItemClass}>Modified</DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuLabel className="text-sm text-muted-foreground">Order</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-sm font-normal text-muted-foreground">Order</DropdownMenuLabel>
       <DropdownMenuRadioGroup
         value={sortOrder}
         onValueChange={(value) => {
@@ -77,7 +77,7 @@ export function MobileSortControl(props: MobileSortProps & { disabled?: boolean 
       size="sm"
       disabled={disabled}
       className={cn(
-        "h-9 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors",
+        "h-9 rounded-full px-3 text-sm font-normal text-muted-foreground transition-colors",
         disabled
           ? "cursor-not-allowed text-muted-foreground/50 opacity-60 grayscale hover:bg-transparent hover:text-muted-foreground/50"
           : "hover:bg-muted/40 hover:text-foreground",

@@ -28,7 +28,7 @@ export function ConfirmDialog({
       }}
     >
       <div
-        className={`rounded-md p-4 w-full max-w-md mx-2 ${PANEL}`}
+        className={`rounded-3xl md:rounded-md p-4 w-full max-w-md mx-2 ${PANEL}`}
         onClick={(e) => {
           e.stopPropagation();
         }}

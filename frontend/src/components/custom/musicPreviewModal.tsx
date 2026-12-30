@@ -182,7 +182,7 @@ export const MusicPreviewModal: React.FC<MusicPreviewModalProps> = ({
         if (e.target === e.currentTarget) { handleClose(); }
       }}
     >
-      <div className="relative flex w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-black shadow-2xl border border-white/10">
+      <div className="relative flex w-full max-w-2xl flex-col overflow-hidden rounded-3xl md:rounded-xl bg-black shadow-2xl border border-white/10">
         <audio
           ref={audioRef}
           src={file.url}

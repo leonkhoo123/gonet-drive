@@ -65,7 +65,7 @@ export function VideoRenameDialog({
 
   return (
     <div className="absolute inset-0 z-40 bg-black/70 flex items-center justify-center">
-      <div className={`rounded-md p-4 w-full max-w-5xl mx-2 ${PANEL}`}>
+      <div className={`rounded-3xl md:rounded-md p-4 w-full max-w-5xl mx-2 ${PANEL}`}>
         <h3 className="font-semibold mb-2">Name</h3>
 
         {/* Composed name preview. Each segment is a chip; the empty state shows

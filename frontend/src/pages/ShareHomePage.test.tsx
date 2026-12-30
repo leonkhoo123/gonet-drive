@@ -153,13 +153,18 @@ describe("ShareHomePage loading and chrome states", () => {
     vi.mocked(fetchDirList).mockImplementation(() => listing.promise);
     renderShare("/share/abc/home/nested");
 
-    expect(await screen.findByText("Share Home")).toBeVisible();
+    const getShareHomeLabel = () => width === 375
+      ? screen.getByRole("button", { name: "Share Home" })
+      : screen.getByText("Share Home");
+    expect(await (width === 375
+      ? screen.findByRole("button", { name: "Share Home" })
+      : screen.findByText("Share Home"))).toBeVisible();
     expect(screen.getByRole("button", { name: width === 375 ? "Back to parent share folder" : "Back" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "File Sharing" })).not.toBeInTheDocument();
 
     listing.reject(new Error("offline"));
     expect(await screen.findByText("Failed to load directory.")).toBeVisible();
-    expect(screen.getByText("Share Home")).toBeVisible();
+    expect(getShareHomeLabel()).toBeVisible();
     expect(screen.getByRole("button", { name: width === 375 ? "Back to parent share folder" : "Back" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "File Sharing" })).not.toBeInTheDocument();
   });

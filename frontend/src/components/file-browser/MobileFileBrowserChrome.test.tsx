@@ -71,8 +71,9 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("rounded-full", "mobile-chrome-surface");
     expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).not.toHaveClass("shadow-none", "shadow-md");
     const currentSegment = screen.getByRole("button", { name: "Documents" });
-    expect(currentSegment).toHaveClass("font-semibold", "text-primary", "text-base", "items-center", "leading-6");
-    expect(screen.getByRole("button", { name: "Home" })).toHaveClass("text-base", "items-center", "leading-6");
+    expect(currentSegment).toHaveClass("font-medium", "text-primary", "text-sm", "items-center", "leading-5");
+    expect(currentSegment).not.toHaveClass("font-semibold", "text-base", "leading-6");
+    expect(screen.getByRole("button", { name: "Home" })).toHaveClass("font-normal", "text-sm", "items-center", "leading-5");
     expect(currentSegment).not.toHaveClass("bg-primary/10");
 
     await user.click(screen.getByRole("button", { name: "Open sidebar" }));
