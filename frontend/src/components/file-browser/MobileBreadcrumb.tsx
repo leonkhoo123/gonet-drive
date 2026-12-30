@@ -45,7 +45,7 @@ export function MobileBreadcrumb({
       aria-label="Current folder path"
       data-mobile-breadcrumb
       className={cn(
-        "mobile-chrome-surface mt-1.5 flex min-w-0 items-center rounded-full border transition-[background-color,box-shadow,border-color] duration-200",
+        "mobile-chrome-surface mt-1.5 flex h-[3.25rem] min-w-0 items-center rounded-full border transition-[background-color,box-shadow,border-color] duration-200",
         isScrolled ? "border-border/60" : "border-border/40",
       )}
     >
@@ -61,7 +61,7 @@ export function MobileBreadcrumb({
           aria-label={rootLabel}
           title={rootLabel}
           className={cn(
-            "mobile-chrome-bg flex h-10 min-w-0 shrink-0 items-center rounded-full px-2.5 text-sm leading-5 transition-colors",
+            "mobile-chrome-bg flex h-12 min-w-0 shrink-0 items-center rounded-full px-2.5 text-[15px] leading-5 transition-colors",
             isRootCurrent
               ? "gap-1.5 font-medium text-primary"
               : "font-normal text-foreground hover:bg-muted",
@@ -97,7 +97,7 @@ export function MobileBreadcrumb({
                 aria-current={segment.isCurrent ? "page" : undefined}
                 title={segment.label}
                 className={cn(
-                  "flex h-10 max-w-44 items-center rounded-full px-2.5 text-sm leading-5 transition-colors",
+                  "flex h-12 max-w-44 items-center rounded-full px-2.5 text-[15px] leading-5 transition-colors",
                   segment.isCurrent
                     ? "font-medium text-primary"
                     : "font-normal text-muted-foreground hover:bg-muted hover:text-foreground",

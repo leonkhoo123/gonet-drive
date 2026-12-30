@@ -36,7 +36,7 @@ describe("MobileBreadcrumb", () => {
     expect(rootButton).toHaveAttribute("title", "Home");
     expect(rootButton).toContainElement(screen.getByText("Home"));
     expect(rootButton.querySelector("[data-mobile-breadcrumb-root-label]")).toHaveTextContent("Home");
-    expect(rootButton).toHaveClass("gap-1.5", "font-medium", "text-sm", "leading-5", "h-10");
+    expect(rootButton).toHaveClass("gap-1.5", "font-medium", "text-[15px]", "leading-5", "h-12");
 
     fireEvent.click(rootButton);
     expect(onNavigate).toHaveBeenCalledWith("/");
@@ -51,7 +51,7 @@ describe("MobileBreadcrumb", () => {
     expect(rootButton).not.toHaveAttribute("aria-current");
     expect(rootButton).toHaveAttribute("title", "Home");
     expect(rootButton).not.toHaveClass("gap-1.5");
-    expect(rootButton).toHaveClass("font-normal", "text-sm", "leading-5");
+    expect(rootButton).toHaveClass("font-normal", "text-[15px]", "leading-5");
     expect(rootButton.querySelector("[data-mobile-breadcrumb-root-label]")).toBeNull();
     expect(screen.queryByText("Home")).toBeNull();
     expect(rootButton).toContainElement(screen.getByText("H"));
@@ -173,10 +173,10 @@ describe("MobileBreadcrumb", () => {
 
     const current = screen.getByRole("button", { name: "B" });
     expect(current).toHaveAttribute("aria-current", "page");
-    expect(current).toHaveClass("font-medium", "text-primary", "text-sm", "leading-5");
+    expect(current).toHaveClass("font-medium", "text-primary", "text-[15px]", "leading-5");
     const ancestor = screen.getByRole("button", { name: "A" });
     expect(ancestor).not.toHaveAttribute("aria-current");
-    expect(ancestor).toHaveClass("font-normal", "text-muted-foreground", "text-sm", "leading-5");
+    expect(ancestor).toHaveClass("font-normal", "text-muted-foreground", "text-[15px]", "leading-5");
 
     fireEvent.click(screen.getByRole("button", { name: "A" }));
     expect(onNavigate).toHaveBeenCalledWith("/A");

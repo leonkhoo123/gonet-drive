@@ -94,7 +94,7 @@ describe("MobileFileListItem", () => {
     expect(getFileRow()).toHaveClass(
       "after:absolute",
       "after:bottom-0",
-      "after:left-[4.25rem]",
+      "after:left-[4.5rem]",
       "after:right-4",
       "after:bg-border/50",
     );
@@ -113,7 +113,7 @@ describe("MobileFileListItem", () => {
     expect(screen.queryByRole("button", { name: /more|menu|options/i })).not.toBeInTheDocument();
     if (options.isSelectionMode) {
       expect(screen.getByRole("button", { name: `Select ${file.name}` })).toBeVisible();
-      if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-12", "pr-4", "after:left-[6.5rem]");
+      if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-12", "pr-4", "after:left-[6.75rem]");
     } else {
       expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
       if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-3");

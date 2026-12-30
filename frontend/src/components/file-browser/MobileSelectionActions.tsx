@@ -60,7 +60,7 @@ export function MobileSelectionActions({
       aria-label="Selected file actions"
       data-mobile-selection-actions
       onClick={(event) => { event.stopPropagation(); }}
-      className="mobile-chrome-surface absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center justify-center gap-1 rounded-full border border-border/60 px-1 py-0.5 text-card-foreground md:hidden"
+      className="mobile-chrome-surface absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex h-[3.25rem] w-[calc(100%-1.5rem)] max-w-sm -translate-x-1/2 items-center justify-around gap-1 rounded-full border border-border/60 px-1 py-0.5 text-card-foreground md:hidden"
     >
       {canModify && !inRecycleBin && (
         <Button

@@ -60,7 +60,7 @@ describe("MobileSelectionActions", () => {
     renderActions({ selectedCount: 2 });
 
     const toolbar = screen.getByRole("toolbar", { name: "Selected file actions" });
-    expect(toolbar).toHaveClass("px-1", "py-0.5");
+    expect(toolbar).toHaveClass("px-1", "py-0.5", "h-[3.25rem]", "w-[calc(100%-1.5rem)]", "max-w-sm", "justify-around");
 
     const buttons = screen.getAllByRole("button");
     expect(buttons).toHaveLength(5);

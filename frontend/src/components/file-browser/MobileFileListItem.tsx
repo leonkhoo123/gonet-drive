@@ -288,7 +288,7 @@ export function MobileFileListItem({
                 index === 0 && "min-h-[62px] pt-0",
                 // Bottom divider starts after the preview area, like a row bottom border.
                 "after:pointer-events-none after:absolute after:bottom-0 after:right-4 after:h-px after:content-['']",
-                isSelectionMode ? "after:left-[6.5rem]" : "after:left-[4.25rem]",
+                isSelectionMode ? "after:left-[6.75rem]" : "after:left-[4.5rem]",
                 isSelected ? "after:bg-transparent" : "after:bg-border/50",
               ),
           "border border-transparent bg-transparent text-foreground @media(hover:hover):hover:bg-muted/30",
@@ -317,7 +317,7 @@ export function MobileFileListItem({
             </div>
           </>
         ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <FilePreview file={file} isHidden={isHidden} viewMode={viewMode} allowRecycleBinAlias={allowRecycleBinAlias} />
             <div className={cn(
               "flex min-w-0 flex-1 flex-col justify-center py-0.5",
