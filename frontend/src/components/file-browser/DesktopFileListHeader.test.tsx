@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -192,6 +192,42 @@ describe.each(listVariants)("desktop $name file list header", (variant) => {
       expect(close).not.toBeNull();
       expect(close).toHaveClass("md:h-7", "md:w-7", "md:pointer-coarse:h-10", "md:pointer-coarse:w-10");
     });
+  });
+});
+
+describe.each(listVariants)("compact $name file list header", (variant) => {
+  beforeEach(() => {
+    installViewport({ width: 800, coarse: true });
+  });
+
+  it.each<"list" | "grid">(["list", "grid"])("uses the mobile sort control and hides column labels in %s mode", (viewMode) => {
+    localStorage.setItem("preferences_viewMode", viewMode);
+    const view = renderList(variant.renderList({}) as ReactElement);
+    const header = view.container.querySelector<HTMLElement>("[data-desktop-file-header]");
+    expect(header).not.toBeNull();
+    if (!header) return;
+
+    expect(within(header).getByRole("button", { name: /Sort files by Name/ })).toBeInTheDocument();
+    expect(within(header).queryByText("Last Modified")).not.toBeInTheDocument();
+    expect(within(header).queryByText("Sort by:")).not.toBeInTheDocument();
+  });
+});
+
+describe("desktop file list header column labels", () => {
+  beforeEach(() => {
+    installViewport({ width: 1280, coarse: false });
+  });
+
+  it.each(listVariants)("keeps sortable column labels on desktop for $name list", (variant) => {
+    localStorage.setItem("preferences_viewMode", "list");
+    const view = renderList(variant.renderList({}) as ReactElement);
+    const header = view.container.querySelector<HTMLElement>("[data-desktop-file-header]");
+    expect(header).not.toBeNull();
+    if (!header) return;
+
+    expect(within(header).getByText("Name")).toBeInTheDocument();
+    expect(within(header).getByText("Size")).toBeInTheDocument();
+    expect(within(header).getByText("Last Modified")).toBeInTheDocument();
   });
 });
 

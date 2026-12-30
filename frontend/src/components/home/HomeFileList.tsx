@@ -9,15 +9,6 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-} from "@/components/ui/dropdown-menu";
 import { Clipboard, Info } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useFileDragAndDrop } from "@/hooks/useFileManager/useFileDragAndDrop";
@@ -27,6 +18,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { usePreferences } from "@/context/PreferencesContext";
 import { LongPressPreviewModal } from "@/components/custom/LongPressPreviewModal";
 import FileSearchBar from "./FileSearchBar";
+import { MobileSortControl } from "@/components/file-browser/MobileSortControl";
+import { DesktopSortByDropdown } from "@/components/file-browser/DesktopSortByDropdown";
 import { useViewportLayout } from "@/hooks/useViewportLayout";
 import { joinFilePath } from "@/components/file-browser/paths";
 
@@ -527,6 +520,15 @@ export default function HomeFileList({
             onToggleCaseSensitive={onToggleSearchCaseSensitive}
             onClose={onSearchClose}
           />
+        ) : isCompact ? (
+          <MobileSortControl
+            sortField={sortField}
+            setSortField={setSortField}
+            sortOrder={sortOrder}
+            setSortOrder={setSortOrder}
+            disabled={isSelectionMode}
+            className="mt-0 flex-1"
+          />
         ) : viewMode === 'list' ? (
           <>
             <div 
@@ -558,35 +560,12 @@ export default function HomeFileList({
             </div>
           </>
         ) : (
-          <div className="flex-1 flex items-center">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <div className="text-left text-muted-foreground flex items-center cursor-pointer hover:text-foreground transition-colors group">
-                  Sort by: {sortField === 'name' ? 'Name' : sortField === 'size' ? 'Size' : sortField === 'modified' ? 'Modified' : 'Name'}
-                  {sortOrder === 'asc' ? <ArrowUp className="ml-1 h-3 w-3" /> : <ArrowDown className="ml-1 h-3 w-3" />}
-                </div>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-48">
-                <DropdownMenuRadioGroup value={sortField ?? 'name'} onValueChange={(val) => setSortField?.(val as 'name' | 'size' | 'modified')}>
-                  <DropdownMenuRadioItem value="name">Name</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="size">Size</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="modified">Modified</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuRadioGroup value={sortOrder ?? 'asc'} onValueChange={(val) => {
-                  setSortOrder?.(val as 'asc' | 'desc');
-                  if (!sortField) setSortField?.('name');
-                }}>
-                  <DropdownMenuRadioItem value="asc">Ascending</DropdownMenuRadioItem>
-                  <DropdownMenuRadioItem value="desc">Descending</DropdownMenuRadioItem>
-                </DropdownMenuRadioGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => { setSortField?.(null); setSortOrder?.('asc'); }}>
-                  Default (Name Asc)
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+          <DesktopSortByDropdown
+            sortField={sortField}
+            setSortField={setSortField}
+            sortOrder={sortOrder}
+            setSortOrder={setSortOrder}
+          />
         )}
       </div>
 

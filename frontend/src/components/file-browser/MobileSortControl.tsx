@@ -68,8 +68,8 @@ function SortOptions({ sortField, sortOrder = "asc", setSortField, setSortOrder 
   );
 }
 
-export function MobileSortControl(props: MobileSortProps & { disabled?: boolean }) {
-  const { sortField, sortOrder = "asc", disabled = false } = props;
+export function MobileSortControl(props: MobileSortProps & { disabled?: boolean; className?: string }) {
+  const { sortField, sortOrder = "asc", disabled = false, className } = props;
   const trigger = (
     <Button
       type="button"
@@ -92,7 +92,7 @@ export function MobileSortControl(props: MobileSortProps & { disabled?: boolean 
   );
 
   return (
-    <div className="mt-0.5 flex h-9 items-center justify-end px-1">
+    <div className={cn("mt-0.5 flex h-9 items-center justify-end px-1", className)}>
       {disabled ? trigger : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
