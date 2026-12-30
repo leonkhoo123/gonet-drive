@@ -45,7 +45,7 @@ export default function FileSearchBar({
           }}
           placeholder="Search this folder..."
           autoFocus
-          className="w-full h-10 md:h-7 pl-7 pr-2 text-sm font-normal bg-background border rounded-md outline-none focus:ring-1 focus:ring-ring"
+          className="w-full h-10 md:h-7 md:pointer-coarse:h-10 pl-7 pr-2 text-sm font-normal bg-background border rounded-md outline-none focus:ring-1 focus:ring-ring"
         />
       </div>
       <Button
@@ -57,7 +57,8 @@ export default function FileSearchBar({
           onToggleCaseSensitive();
           inputRef.current?.focus();
         }}
-        className={`h-10 md:h-6 px-2 md:px-1.5 text-xs font-normal md:font-semibold ${caseSensitive ? "text-foreground" : "text-muted-foreground"}`}
+        data-file-search-case-toggle
+        className={`h-10 md:h-7 md:pointer-coarse:h-10 md:pointer-coarse:min-w-10 px-2 md:px-1.5 text-xs font-normal md:font-semibold ${caseSensitive ? "text-foreground" : "text-muted-foreground"}`}
         title={caseSensitive ? "Case sensitive search is ON" : "Case sensitive search is OFF"}
       >
         Aa
@@ -67,7 +68,8 @@ export default function FileSearchBar({
         variant="ghost"
         size="sm"
         onClick={onClose}
-        className="h-10 w-10 md:h-6 md:w-6 p-0 text-muted-foreground"
+        data-file-search-close
+        className="h-10 w-10 md:h-7 md:w-7 md:pointer-coarse:h-10 md:pointer-coarse:w-10 p-0 text-muted-foreground"
         title="Clear search"
       >
         <X className="h-3.5 w-3.5" />

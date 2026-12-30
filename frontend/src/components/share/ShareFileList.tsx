@@ -485,7 +485,10 @@ export default function ShareFileList({
       )}
 
       {/* Table Header */}
-      <div className="hidden md:flex border-b font-semibold py-3 md:py-2 px-4 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent">
+      <div
+        data-desktop-file-header
+        className="hidden md:flex items-center border-b font-semibold py-3 md:py-0 md:h-9 md:pointer-coarse:h-11 px-4 md:pl-5 md:pr-8 text-base md:text-sm bg-muted/30 shrink-0 overflow-y-scroll scrollbar scrollbar-thumb-transparent scrollbar-track-transparent"
+      >
         {isSearchOpen ? (
           <FileSearchBar
             query={searchQuery}
