@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowLeft,
   CheckSquare,
+  ChevronLeft,
   Clipboard,
   Download,
   Eye,
@@ -270,24 +270,24 @@ export function HomeMobileBrowserChrome({
       type="button"
       variant="ghost"
       size="icon"
-      className="h-12 w-12 rounded-full text-foreground"
+      className="h-[3.25rem] w-[3.25rem] rounded-full text-foreground"
       onClick={onBack}
       aria-label="Back to parent folder"
       title="Back to parent folder"
     >
-      <ArrowLeft className="h-6 w-6" />
+      <ChevronLeft className="size-6" />
     </Button>
   ) : (
     <Button
       type="button"
       variant="ghost"
       size="icon"
-      className="h-12 w-12 rounded-full text-foreground"
+      className="h-[3.25rem] w-[3.25rem] rounded-full text-foreground"
       onClick={onToggleSidebar}
       aria-label="Open sidebar"
       title="Open sidebar"
     >
-      <Menu className="h-6 w-6" />
+      <Menu className="size-6" />
     </Button>
   );
 

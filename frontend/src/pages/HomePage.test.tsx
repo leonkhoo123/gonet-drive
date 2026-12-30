@@ -307,6 +307,27 @@ describe("HomePage mobile behavior", () => {
     expect(screen.queryByRole("menuitem", { name: "Log Out" })).not.toBeInTheDocument();
   });
 
+  it("preserves the mobile scroll position when opening search", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 375 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([makeFile("Visible.txt")]));
+
+    renderPage(<HomePage />);
+    expect(await screen.findByText("Visible.txt")).toBeVisible();
+    const scroller = document.querySelector<HTMLElement>("[data-file-list-scroller]");
+    expect(scroller).not.toBeNull();
+    if (!scroller) throw new Error("Expected file list scroller");
+    scroller.scrollTop = 120;
+    fireEvent.scroll(scroller);
+    await waitFor(() => { expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "true"); });
+
+    await user.click(screen.getByRole("button", { name: "Search this folder" }));
+    expect(within(screen.getByRole("banner")).getByPlaceholderText("Search this folder...")).toBeVisible();
+    expect(scroller.scrollTop).toBe(120);
+    expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "true");
+    expect(document.querySelector("[data-mobile-file-browser-header] .mobile-top-fade")).toHaveClass("opacity-100");
+  });
+
   it("uses Back instead of the sidebar control on nested mobile folders", async () => {
     const user = userEvent.setup();
     installViewport({ width: 375 });

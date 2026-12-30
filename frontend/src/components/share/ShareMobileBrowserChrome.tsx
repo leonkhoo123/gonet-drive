@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft,
   CheckSquare,
+  ChevronLeft,
   Clipboard,
   Download,
   File,
@@ -208,20 +208,20 @@ export function ShareMobileBrowserChrome({
       type="button"
       variant="ghost"
       size="icon"
-      className="h-12 w-12 rounded-full text-foreground"
+      className="h-[3.25rem] w-[3.25rem] rounded-full text-foreground"
       onClick={onBack}
       aria-label="Back to parent share folder"
       title="Back to parent folder"
     >
-      <ArrowLeft className="h-6 w-6" />
+      <ChevronLeft className="size-6" />
     </Button>
   ) : (
     <div
       aria-hidden="true"
-      className="flex h-12 w-12 items-center justify-center rounded-full text-primary"
+      className="flex h-[3.25rem] w-[3.25rem] items-center justify-center rounded-full text-primary"
       title={rootLabel}
     >
-      {isSingleFile ? <File className="h-6 w-6" /> : isRecycleBin ? <Trash2 className="h-6 w-6" /> : <FolderOpen className="h-6 w-6" />}
+      {isSingleFile ? <File className="size-6" /> : isRecycleBin ? <Trash2 className="size-6" /> : <FolderOpen className="size-6" />}
     </div>
   );
 

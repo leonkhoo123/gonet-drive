@@ -324,7 +324,6 @@ export function ShareFileListItem({
               <Clipboard className="mr-2 h-4 w-4" />
               Paste
             </ContextMenuItem>
-            <ContextMenuSeparator />
           </>
         )}
         {itemAuthority === 'modify' && selectedItemsSize <= 1 && (
@@ -344,6 +343,7 @@ export function ShareFileListItem({
           <Download className="mr-2 h-4 w-4" />
           {selectedItemsSize > 1 ? "Download selected" : file.type === "dir" ? "Download All" : "Download"}
         </ContextMenuItem>
+        <ContextMenuSeparator />
         <ContextMenuItem onClick={(e) => { e.stopPropagation(); onProperties(selectedItemsSize > 1 ? undefined : file.name); }} disabled={selectedItemsSize === 0}>
           <Info className="mr-2 h-4 w-4" />
           Info

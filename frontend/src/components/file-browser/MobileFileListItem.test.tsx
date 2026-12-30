@@ -91,7 +91,14 @@ describe("MobileFileListItem", () => {
     expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
     expect(getFileRow()).toHaveClass("pl-3");
     expect(getFileRow()).not.toHaveClass("pl-12", "rounded-xl");
-    expect(modified.parentElement?.parentElement).toHaveClass("border-b", "border-border/50");
+    expect(getFileRow()).toHaveClass(
+      "after:absolute",
+      "after:bottom-0",
+      "after:left-[4.25rem]",
+      "after:right-4",
+      "after:bg-border/50",
+    );
+    expect(modified.parentElement?.parentElement).not.toHaveClass("border-b");
   });
 
   it.each<{ viewMode: "list" | "grid"; isSelectionMode: boolean }>([
@@ -106,7 +113,7 @@ describe("MobileFileListItem", () => {
     expect(screen.queryByRole("button", { name: /more|menu|options/i })).not.toBeInTheDocument();
     if (options.isSelectionMode) {
       expect(screen.getByRole("button", { name: `Select ${file.name}` })).toBeVisible();
-      if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-12", "pr-4");
+      if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-12", "pr-4", "after:left-[6.5rem]");
     } else {
       expect(screen.queryByRole("button", { name: `Select ${file.name}` })).not.toBeInTheDocument();
       if (options.viewMode === "list") expect(getFileRow()).toHaveClass("pl-3");
@@ -168,14 +175,16 @@ describe("MobileFileListItem", () => {
     expect(props.onActivate).toHaveBeenCalledTimes(2);
   });
 
-  it("exposes selected state and semantic selected colors", () => {
+  it("exposes selected state without highlighting the row", () => {
     renderItem(file, { isSelected: true, isSelectionMode: true });
 
     const selection = screen.getByRole("button", { name: `Deselect ${file.name}` });
     expect(selection).toHaveAttribute("aria-pressed", "true");
     expect(selection.querySelector("svg")).toBeInTheDocument();
     expect(selection.firstElementChild).toHaveClass("border-primary", "bg-primary");
-    expect(document.getElementById("file-item-2")).toHaveClass("border-primary/30", "bg-primary/10");
+    const row = getFileRow();
+    expect(row).not.toHaveClass("border-primary/30", "bg-primary/10");
+    expect(row).toHaveClass("border-transparent", "bg-transparent", "after:bg-transparent");
     expect(screen.getByText(file.name)).toHaveClass("text-foreground");
   });
 
@@ -306,7 +315,9 @@ describe("MobileFileListItem", () => {
     const count = screen.getByText("24 items");
     expect(modified.parentElement).toBe(count.parentElement);
     expect(modified.parentElement).toHaveClass("flex", "justify-between", "min-w-0");
-    expect(document.getElementById("file-item-2")).toHaveClass("flex-col", "bg-primary/10");
+    const row = document.getElementById("file-item-2");
+    expect(row).toHaveClass("flex-col", "bg-transparent");
+    expect(row).not.toHaveClass("border-primary/30", "bg-primary/10");
   });
 
   it("keeps normal grid items free of selection controls and reserved checkbox spacing", () => {
@@ -331,6 +342,30 @@ describe("MobileFileListItem", () => {
     expect(screen.getByRole("img", { name: "Pinned folder" }).querySelector("svg")).toBeInTheDocument();
   });
 
+  it("preserves media aspect ratio in grid previews with object-contain", () => {
+    const mediaFile: FileInterface = {
+      ...file,
+      name: "Movie.mp4",
+      media_type: "video",
+      url: "/user/video/play/Movie.mp4",
+    };
+    renderItem(mediaFile, { viewMode: "grid" });
+
+    const thumbnail = screen.getByRole("img", { name: mediaFile.name });
+    expect(thumbnail).toHaveClass("object-contain");
+    expect(thumbnail).not.toHaveClass("object-cover");
+  });
+
+  it.each([
+    { label: "folder", item: { ...file, name: "Documents", type: "dir" as const, item_count: 2 }, name: "Documents" },
+    { label: "recycle bin", item: { ...file, name: ".cloud_delete", type: "dir" as const, item_count: 0 }, name: "Recycle Bin" },
+  ])("uses a larger $label icon in grid view", ({ item, name }) => {
+    renderItem(item, { viewMode: "grid" });
+
+    expect(screen.getByText(name)).toBeVisible();
+    expect(document.querySelector("svg")).toHaveClass("size-20");
+  });
+
   it("falls back to a larger icon when a photo thumbnail cannot load", () => {
     const photo: FileInterface = {
       ...file,
@@ -345,6 +380,12 @@ describe("MobileFileListItem", () => {
     fireEvent.error(thumbnail);
     expect(screen.queryByRole("img", { name: "Landscape.jpg" })).not.toBeInTheDocument();
     expect(document.querySelector("svg")).toBeInTheDocument();
+  });
+
+  it("tightens the top spacing on the first list row", () => {
+    renderItem(file, { index: 0 });
+
+    expect(document.getElementById("file-item-0")).toHaveClass("min-h-[62px]", "pt-0");
   });
 
   it("constrains long filenames and metadata so a 320px row can truncate", () => {

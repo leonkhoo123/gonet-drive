@@ -307,7 +307,6 @@ export const FileListItem = memo(function FileListItem({
           <Clipboard className="mr-2 h-4 w-4" />
           Paste
         </ContextMenuItem>
-        <ContextMenuSeparator />
         {selectedItemsSize <= 1 && (
           <ContextMenuItem onClick={(e) => { e.stopPropagation(); onRename(file.name); }} disabled={selectedItemsSize !== 1 || isRecycleBin || hasSelectedDelete}>
             <Pencil className="mr-2 h-4 w-4" />

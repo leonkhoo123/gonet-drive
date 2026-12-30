@@ -14,6 +14,7 @@ import {
   getShareEffectiveAuthority,
 } from "@/components/share/shareAccess";
 import { MobileSelectionActions } from "@/components/file-browser/MobileSelectionActions";
+import { MobileBackToTopButton } from "@/components/file-browser/MobileBackToTopButton";
 import { useMobileScrollState } from "@/components/file-browser/useMobileScrollState";
 import { hasProtectedRecycleBinContent, isVirtualRecycleBinPath } from "@/components/file-browser/paths";
 import SharePropertiesModal from "@/components/share/SharePropertiesModal";
@@ -263,7 +264,7 @@ export default function ShareHomePage() {
     isScrolled,
     chromeHeight,
     setChromeHeight,
-  } = useMobileScrollState(`${tier}\u0000${currentPath}\u0000${searchQuery}\u0000${isSearchOpen ? "open" : "closed"}`);
+  } = useMobileScrollState(`${tier}\u0000${currentPath}\u0000${searchQuery}`);
 
   useEffect(() => {
     if (!isProtectedOrdinaryShareContent) return;
@@ -519,6 +520,8 @@ export default function ShareHomePage() {
               onProperties={() => { void handleProperties(); }}
             />
           )}
+
+          <MobileBackToTopButton scrollElement={scrollElement} isVisible={isMobile && isScrolled && !isSelectionMode && clipboardItems.items.length === 0 && !isProtectedOrdinaryShareContent} />
         </div>
 
         {operationAuthority === 'modify' && !suppressMobileOperationQueue && (

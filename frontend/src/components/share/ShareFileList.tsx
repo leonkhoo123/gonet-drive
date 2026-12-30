@@ -179,7 +179,7 @@ export default function ShareFileList({
   onToggleSearchCaseSensitive,
 }: ShareFileListProps) {
   const isSearchActive = searchQuery !== "";
-  const { isMobile, useMobileRows } = useViewportLayout();
+  const { useMobileRows } = useViewportLayout();
   const { viewMode } = usePreferences();
   // Swipe-to-go-back state
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null);
@@ -241,7 +241,7 @@ export default function ShareFileList({
   const matchingCount = displayItems?.items?.length ?? 0;
   const totalCount = displayItems?.count ?? (displayItems?.folder_count ?? 0) + (displayItems?.file_count ?? 0);
   const footer = displayItems ? (
-    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[44px] border-t mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
+    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[44px] border-t-0 md:border-t md:mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
       {isSearchActive ? (
         <span>{matchingCount} matching of {totalCount} item(s)</span>
       ) : displayItems.folder_count !== undefined ? (
@@ -257,10 +257,6 @@ export default function ShareFileList({
       scrollElement.scrollTop = 0;
     }
   }, [currentPath, scrollElement, searchQuery]);
-
-  useEffect(() => {
-    if (scrollElement && isMobile) scrollElement.scrollTop = 0;
-  }, [isSearchOpen, isMobile, scrollElement]);
 
   // Swipe-to-go-back: touch handlers on the scroll container
   const MIN_SWIPE_DISTANCE = 80;

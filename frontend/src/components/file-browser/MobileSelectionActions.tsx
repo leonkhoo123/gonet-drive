@@ -11,6 +11,10 @@ import { cn } from "@/lib/utils";
 
 export type MobileSelectionActionMode = "owner" | "share-modify" | "share-readonly";
 
+const mobileActionButtonClass =
+  "flex h-14 w-[3.25rem] shrink-0 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1";
+const mobileActionLabelClass = "whitespace-nowrap text-[10px] leading-none font-medium";
+
 interface MobileSelectionActionsProps {
   mode: MobileSelectionActionMode;
   selectedCount: number;
@@ -56,19 +60,20 @@ export function MobileSelectionActions({
       aria-label="Selected file actions"
       data-mobile-selection-actions
       onClick={(event) => { event.stopPropagation(); }}
-      className="mobile-chrome-surface absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center justify-center gap-0.5 rounded-full border border-border/60 p-1 text-card-foreground md:hidden"
+      className="mobile-chrome-surface absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center justify-center gap-1.5 rounded-full border border-border/60 p-1 text-card-foreground md:hidden"
     >
       {canModify && !inRecycleBin && (
         <Button
           type="button"
           variant="ghost"
-          className="h-11 w-11 shrink-0 rounded-full p-0"
+          className={mobileActionButtonClass}
           onClick={onCut}
           disabled={selectedCount === 0}
           aria-label="Cut selected items"
           title="Cut"
         >
-          <Scissors className="size-7" />
+          <Scissors className="size-5" />
+          <span className={mobileActionLabelClass}>Cut</span>
         </Button>
       )}
 
@@ -76,13 +81,14 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 w-11 shrink-0 rounded-full p-0"
+          className={mobileActionButtonClass}
           onClick={onCopy}
           disabled={selectedCount === 0}
           aria-label="Copy selected items"
           title="Copy"
         >
-          <Copy className="size-7" />
+          <Copy className="size-5" />
+          <span className={mobileActionLabelClass}>Copy</span>
         </Button>
       )}
 
@@ -90,13 +96,14 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 w-11 shrink-0 rounded-full p-0"
+          className={mobileActionButtonClass}
           onClick={onDownload}
           disabled={selectedCount === 0}
           aria-label="Download selected items"
           title="Download"
         >
-          <Download className="size-7" />
+          <Download className="size-5" />
+          <span className={mobileActionLabelClass}>Download</span>
         </Button>
       )}
 
@@ -104,13 +111,17 @@ export function MobileSelectionActions({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 w-11 shrink-0 rounded-full p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className={cn(
+            mobileActionButtonClass,
+            "text-destructive hover:bg-destructive/10 hover:text-destructive",
+          )}
           onClick={onDelete}
           disabled={selectedCount === 0 || isRecycleBinSelected}
           aria-label={isRecycleBin ? "Delete selected items permanently" : "Delete selected items"}
           title="Delete"
         >
-          <Trash2 className="size-7" />
+          <Trash2 className="size-5" />
+          <span className={mobileActionLabelClass}>Delete</span>
         </Button>
       )}
 
@@ -120,13 +131,14 @@ export function MobileSelectionActions({
             type="button"
             variant="ghost"
             className={cn(
-              "h-11 w-11 shrink-0 rounded-full p-0",
+              mobileActionButtonClass,
               !canModify && "text-foreground",
             )}
             aria-label="More selected item actions"
             title="More"
           >
-            <MoreHorizontal className="size-7" />
+            <MoreHorizontal className="size-5" />
+            <span className={mobileActionLabelClass}>More</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="end" sideOffset={10} className="w-52">

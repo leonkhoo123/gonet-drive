@@ -63,7 +63,7 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("button", { name: "Documents" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: /Sort files by Name/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toHaveClass("h-10", "rounded-full", "text-sm");
+    expect(screen.getByRole("button", { name: /Sort files by Name/ })).toHaveClass("h-9", "rounded-full", "text-sm");
     expect(screen.getByRole("button", { name: /Sort files by Name/ })).not.toHaveClass("rounded-md", "border");
     expect(screen.getByRole("banner")).toHaveAttribute("data-scrolled", "false");
     expect(screen.getByRole("banner").querySelector("[data-mobile-left-control]")).toHaveClass("bg-transparent", "shadow-none");
@@ -71,8 +71,8 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).toHaveClass("rounded-full", "mobile-chrome-surface");
     expect(screen.getByRole("banner").querySelector("[data-mobile-breadcrumb]")).not.toHaveClass("shadow-none", "shadow-md");
     const currentSegment = screen.getByRole("button", { name: "Documents" });
-    expect(currentSegment).toHaveClass("font-semibold", "text-primary", "text-base", "items-center", "leading-none");
-    expect(screen.getByRole("button", { name: "Home" })).toHaveClass("text-base", "items-center", "leading-none");
+    expect(currentSegment).toHaveClass("font-semibold", "text-primary", "text-base", "items-center", "leading-6");
+    expect(screen.getByRole("button", { name: "Home" })).toHaveClass("text-base", "items-center", "leading-6");
     expect(currentSegment).not.toHaveClass("bg-primary/10");
 
     await user.click(screen.getByRole("button", { name: "Open sidebar" }));
@@ -155,7 +155,7 @@ describe("MobileFileBrowserChrome", () => {
     const { rerender, props } = renderChrome({ serverName: "Test Drive" });
 
     expect(screen.getByText("Test Drive")).toBeVisible();
-    expect(screen.getByText("Test Drive")).toHaveClass("text-base");
+    expect(screen.getByText("Test Drive")).toHaveClass("text-lg");
 
     rerender(<MobileFileBrowserChrome {...props} serverName="Test Drive" isScrolled />);
     expect(screen.queryByText("Test Drive")).not.toBeInTheDocument();
@@ -164,9 +164,28 @@ describe("MobileFileBrowserChrome", () => {
     expect(screen.queryByText("Test Drive")).not.toBeInTheDocument();
   });
 
+  it("keeps the scrolled top fade height stable while search is open", () => {
+    const { rerender, props } = renderChrome({ isScrolled: true });
+
+    expect(document.querySelector(".mobile-top-fade")).toHaveClass("h-[calc(100%+1.5rem)]");
+
+    rerender(<MobileFileBrowserChrome {...props} isScrolled isSearchOpen />);
+    expect(screen.getByPlaceholderText("Search this folder...")).toBeVisible();
+    expect(document.querySelector(".mobile-top-fade")).toHaveClass(
+      "h-[calc(100%-3.75rem+1.5rem)]",
+    );
+  });
+
   it("keeps the existing search input usable in the normal header", () => {
     renderChrome({ isSearchOpen: true });
-    expect(screen.getByPlaceholderText("Search this folder...")).toBeVisible();
+    const input = screen.getByPlaceholderText("Search this folder...");
+    expect(input).toBeVisible();
+    expect(input.closest(".mobile-chrome-surface")).toHaveClass(
+      "rounded-full",
+      "border",
+      "border-border/40",
+      "mobile-chrome-surface",
+    );
   });
 
   it("lets blank header taps reach the existing outside-selection reset", () => {

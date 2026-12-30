@@ -71,7 +71,10 @@ function FilePreview({
           alt={isSystemRecycleBin ? "Recycle Bin" : file.name}
           loading="lazy"
           decoding="async"
-          className="h-full w-full object-cover"
+          className={cn(
+            "h-full w-full",
+            viewMode === "grid" ? "object-contain" : "object-cover",
+          )}
           onError={() => { setFailedThumbnailUrl(file.url); }}
         />
       ) : isFolder ? (
@@ -79,14 +82,14 @@ function FilePreview({
           <Trash2
             className={cn(
               "text-primary",
-              viewMode === "list" ? "size-10" : "size-16",
+              viewMode === "list" ? "size-10" : "size-20",
             )}
           />
         ) : (
           <Folder
             className={cn(
               "text-primary fill-primary/15",
-              viewMode === "list" ? "size-10" : "size-16",
+              viewMode === "list" ? "size-10" : "size-20",
             )}
           />
         )
@@ -95,7 +98,7 @@ function FilePreview({
           className={cn(
             "flex items-center justify-center",
             // Override the desktop sizes supplied by the shared icon helper.
-            viewMode === "list" ? "[&_svg]:size-10!" : "[&_svg]:size-16!",
+            viewMode === "list" ? "[&_svg]:size-10!" : "[&_svg]:size-20!",
           )}
         >
           {getFileIcon(file)}
@@ -277,10 +280,18 @@ export function MobileFileListItem({
           "relative w-full min-w-0 max-w-full cursor-pointer touch-manipulation select-none text-left transition-colors [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
           isGrid
             ? "flex flex-col overflow-hidden rounded-lg p-3"
-            : cn("flex min-h-[64px] items-center py-1.5 pr-4", isSelectionMode ? "pl-12" : "pl-3"),
-          isSelected
-            ? "border border-primary/30 bg-primary/10 text-foreground"
-            : "border border-transparent bg-transparent text-foreground @media(hover:hover):hover:bg-muted/30",
+            : cn(
+                "flex min-h-[68px] items-center py-2 pr-4",
+                isSelectionMode ? "pl-12" : "pl-3",
+                // Tighten the gap between the sort row and the first list item
+                // while keeping the following row rhythm unchanged.
+                index === 0 && "min-h-[62px] pt-0",
+                // Bottom divider starts after the preview area, like a row bottom border.
+                "after:pointer-events-none after:absolute after:bottom-0 after:right-4 after:h-px after:content-['']",
+                isSelectionMode ? "after:left-[6.5rem]" : "after:left-[4.25rem]",
+                isSelected ? "after:bg-transparent" : "after:bg-border/50",
+              ),
+          "border border-transparent bg-transparent text-foreground @media(hover:hover):hover:bg-muted/30",
           isCut && "opacity-50",
         )}
       >
@@ -309,8 +320,7 @@ export function MobileFileListItem({
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <FilePreview file={file} isHidden={isHidden} viewMode={viewMode} allowRecycleBinAlias={allowRecycleBinAlias} />
             <div className={cn(
-              "flex min-w-0 flex-1 flex-col justify-center border-b py-0.5",
-              isSelected ? "border-transparent" : "border-border/50",
+              "flex min-w-0 flex-1 flex-col justify-center py-0.5",
               isHidden && "opacity-60",
             )}>
               <div className="flex w-full min-w-0 items-center gap-1.5">

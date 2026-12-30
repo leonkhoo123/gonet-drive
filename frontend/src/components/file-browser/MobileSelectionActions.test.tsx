@@ -48,6 +48,24 @@ describe("MobileSelectionActions", () => {
     expect(screen.queryByRole("menuitem", { name: "Pin" })).not.toBeInTheDocument();
   });
 
+  it("shows a small visible label under each action icon", () => {
+    renderActions({ selectedCount: 2 });
+
+    for (const label of ["Cut", "Copy", "Download", "Delete", "More"]) {
+      expect(screen.getByText(label)).toBeVisible();
+    }
+  });
+
+  it("shows Download and More labels for read-only shares", () => {
+    renderActions({ mode: "share-readonly" });
+
+    expect(screen.getByText("Download")).toBeVisible();
+    expect(screen.getByText("More")).toBeVisible();
+    expect(screen.queryByText("Cut")).not.toBeInTheDocument();
+    expect(screen.queryByText("Copy")).not.toBeInTheDocument();
+    expect(screen.queryByText("Delete")).not.toBeInTheDocument();
+  });
+
   it("enables owner single-item rename, pin and existing share actions", async () => {
     const user = userEvent.setup();
     const handlers = renderActions({ selectedFolderPath: "/docs" });

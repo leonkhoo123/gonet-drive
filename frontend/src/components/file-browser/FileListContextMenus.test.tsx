@@ -121,6 +121,25 @@ function touchContextMenu(target: Element) {
   fireEvent.contextMenu(target, { button: 0, clientX: 10, clientY: 10 });
 }
 
+function openRowContextMenu() {
+  const row = document.getElementById("file-item-0");
+  if (!row) throw new Error("Expected file row");
+  fireEvent.pointerDown(row, { pointerType: "mouse", button: 2 });
+  fireEvent.contextMenu(row, { button: 2, clientX: 10, clientY: 10 });
+}
+
+function menuStructure(): string[] {
+  const menu = screen.getByRole("menu");
+  return Array.from(
+    menu.querySelectorAll<HTMLElement>(
+      '[data-slot="context-menu-item"], [data-slot="context-menu-separator"]',
+    ),
+  ).map((element) => {
+    if (element.dataset.slot === "context-menu-separator") return "---";
+    return element.textContent.trim();
+  });
+}
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -129,6 +148,23 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("guest view-only row context menu", () => {
+  it("keeps a single separator between Open, Download, and Info", async () => {
+    installViewport({ width: 1280, coarse: false });
+    renderList(
+      guestList(makeListing([makeFile("Folder", "dir")]), {
+        authority: "view",
+        mobileAuthority: "view",
+      }),
+    );
+
+    openRowContextMenu();
+    await screen.findByRole("menuitem", { name: "Info" });
+
+    expect(menuStructure()).toEqual(["Open", "---", "Download All", "---", "Info"]);
+  });
 });
 
 describe.each([
@@ -187,7 +223,7 @@ describe.each([
 describe.each([
   ["owner", ownerList],
   ["guest", guestList],
-] as const)("%s row context menus", (_label, makeList) => {
+] as const)("%s row context menus", (label, makeList) => {
   it.each([375, 800])("opens a row menu with a mouse at %ipx width", async (width) => {
     installViewport({ width, coarse: false });
     renderList(makeList(makeListing([makeFile("Visible.txt")])));
@@ -198,6 +234,66 @@ describe.each([
     fireEvent.contextMenu(row, { button: 2, clientX: 10, clientY: 10 });
 
     expect(await screen.findByRole("menuitem", { name: "Info" })).toBeVisible();
+  });
+
+  it("groups rename and delete with cut/copy/paste using single separators", async () => {
+    installViewport({ width: 1280, coarse: false });
+    renderList(makeList(makeListing([makeFile("Folder", "dir")])));
+
+    openRowContextMenu();
+    await screen.findByRole("menuitem", { name: "Info" });
+
+    expect(menuStructure()).toEqual(
+      label === "owner"
+        ? [
+            "Open",
+            "---",
+            "Cut",
+            "Copy",
+            "Paste",
+            "Rename",
+            "Delete",
+            "---",
+            "Download All",
+            "Pin to sidebar",
+            "Share",
+            "---",
+            "Info",
+          ]
+        : [
+            "Open",
+            "---",
+            "Cut",
+            "Copy",
+            "Paste",
+            "Rename",
+            "Delete",
+            "---",
+            "Download All",
+            "---",
+            "Info",
+          ],
+    );
+  });
+
+  it("omits rename and extra separators for a multi-selection", async () => {
+    installViewport({ width: 1280, coarse: false });
+    const items = makeListing([makeFile("Visible.txt"), makeFile("Other.txt")]);
+    renderList(makeList(items, { selectedItems: new Set(["Visible.txt", "Other.txt"]) }));
+
+    openRowContextMenu();
+    await screen.findByRole("menuitem", { name: "Info" });
+
+    expect(menuStructure()).toEqual([
+      "Cut",
+      "Copy",
+      "Paste",
+      "Delete",
+      "---",
+      "Download selected",
+      "---",
+      "Info",
+    ]);
   });
 
   it("suppresses row menus for touch contextmenu events", () => {

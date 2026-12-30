@@ -30,9 +30,10 @@ const sortLabel = (field?: SortField | null) => {
 };
 
 // Keep text aligned with the section labels and Default item: move the
-// radio indicator to the right and use the same left padding (pl-2).
+// radio indicator to the right and use the same mobile left padding (pl-3),
+// falling back to the previous pl-2 spacing on desktop.
 const sortRadioItemClass =
-  "pl-2 pr-8 [&>span:first-child]:right-2 [&>span:first-child]:left-auto";
+  "pl-3 pr-8 md:pl-2 md:pr-8 [&>span:first-child]:right-2 [&>span:first-child]:left-auto";
 
 function SortOptions({ sortField, sortOrder = "asc", setSortField, setSortOrder }: MobileSortProps) {
   return (
@@ -76,7 +77,7 @@ export function MobileSortControl(props: MobileSortProps & { disabled?: boolean 
       size="sm"
       disabled={disabled}
       className={cn(
-        "h-10 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors",
+        "h-9 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors",
         disabled
           ? "cursor-not-allowed text-muted-foreground/50 opacity-60 grayscale hover:bg-transparent hover:text-muted-foreground/50"
           : "hover:bg-muted/40 hover:text-foreground",
@@ -91,7 +92,7 @@ export function MobileSortControl(props: MobileSortProps & { disabled?: boolean 
   );
 
   return (
-    <div className="mt-1 flex h-10 items-center justify-end px-1">
+    <div className="mt-0.5 flex h-9 items-center justify-end px-1">
       {disabled ? trigger : (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

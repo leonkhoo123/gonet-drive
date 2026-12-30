@@ -18,6 +18,7 @@ import HomeToolbar from "@/components/home/HomeToolbar";
 import HomeFileList from "@/components/home/HomeFileList";
 import { HomeMobileBrowserChrome } from "@/components/home/HomeMobileBrowserChrome";
 import { MobileSelectionActions } from "@/components/file-browser/MobileSelectionActions";
+import { MobileBackToTopButton } from "@/components/file-browser/MobileBackToTopButton";
 import { useMobileScrollState } from "@/components/file-browser/useMobileScrollState";
 import { OperationQueueProgress } from "@/components/custom/operationQueueProgress";
 import HomePropertiesModal from "@/components/home/HomePropertiesModal";
@@ -170,7 +171,7 @@ export default function HomePage() {
     isScrolled,
     chromeHeight,
     setChromeHeight,
-  } = useMobileScrollState(`${tier}\u0000${currentPath}\u0000${searchQuery}\u0000${isSearchOpen ? "open" : "closed"}`);
+  } = useMobileScrollState(`${tier}\u0000${currentPath}\u0000${searchQuery}`);
 
   const selectedItemName = selectedItems.size === 1 ? [...selectedItems][0] : null;
   const selectedItem = selectedItemName
@@ -410,6 +411,11 @@ export default function HomePage() {
               }}
             />
           )}
+
+          <MobileBackToTopButton
+            scrollElement={scrollElement}
+            isVisible={isMobile && !isSidebarOpen && isScrolled && !isSelectionMode && clipboardItems.items.length === 0}
+          />
         </div>
 
         {!(isMobile && !isSidebarOpen && (clipboardItems.items.length > 0 || isSelectionMode)) && (

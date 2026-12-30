@@ -62,7 +62,7 @@ export function MobileBreadcrumb({
           aria-label={rootLabel}
           title={rootLabel}
           className={cn(
-            "mobile-chrome-bg sticky left-0 z-10 flex h-11 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-base leading-none transition-colors",
+            "mobile-chrome-bg sticky left-0 z-10 flex h-11 min-w-0 shrink-0 items-center gap-1.5 rounded-full px-3 text-base leading-6 transition-colors",
             isRootCurrent
               ? "font-semibold text-primary"
               : "font-medium text-foreground hover:bg-muted",
@@ -83,7 +83,7 @@ export function MobileBreadcrumb({
               aria-current={segment.isCurrent ? "page" : undefined}
               title={segment.label}
               className={cn(
-                "flex h-11 max-w-44 items-center rounded-full px-3 text-base leading-none transition-colors",
+                "flex h-11 max-w-44 items-center rounded-full px-3 text-base leading-6 transition-colors",
                 segment.isCurrent
                   ? "font-semibold text-primary"
                   : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground",

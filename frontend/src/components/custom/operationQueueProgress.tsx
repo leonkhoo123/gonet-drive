@@ -111,9 +111,9 @@ export function OperationQueueProgress() {
     };
 
     const getMobileIcon = () => {
-        if (hasActiveOps) return <Loader2 className="w-6 h-6 animate-spin text-primary" />;
-        if (opsList.length > 0) return <CheckCircle2 className="w-6 h-6 text-green-500" />;
-        return <CheckCircle2 className="w-6 h-6 text-muted-foreground" />;
+        if (hasActiveOps) return <Loader2 className="size-7 animate-spin text-primary md:size-6" />;
+        if (opsList.length > 0) return <CheckCircle2 className="size-7 text-green-500 md:size-6" />;
+        return <CheckCircle2 className="size-7 text-muted-foreground md:size-6" />;
     };
 
     const getIconForType = (type: string) => {
@@ -154,7 +154,7 @@ export function OperationQueueProgress() {
     };
 
     const renderOpItem = (op: OperationMessage) => (
-        <div key={op.opId} className="flex flex-col border rounded-md p-2 bg-background shadow-sm">
+        <div key={op.opId} className="flex flex-col border rounded-2xl md:rounded-md p-2 bg-background shadow-sm">
             <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2 min-w-0 pr-2">
                     <div className={`p-1.5 rounded-md shrink-0 ${getStatusBg(op.opStatus)}`}>
@@ -262,7 +262,7 @@ export function OperationQueueProgress() {
             {/* Pop up panel with animation */}
             <div 
                 className={`
-                    w-[calc(100vw-2rem)] md:w-96 max-w-md shadow-xl bg-background rounded-3xl border flex flex-col overflow-hidden mb-2 md:rounded-lg
+                    w-[calc(100vw-2rem)] md:w-96 max-w-md shadow-xl bg-background rounded-[1.75rem] border flex flex-col overflow-hidden mb-2 md:rounded-lg
                     transition-all duration-300 ease-in-out origin-bottom-left
                     ${isExpanded ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-4 pointer-events-none absolute bottom-12'}
                 `}
@@ -295,7 +295,7 @@ export function OperationQueueProgress() {
                         </Button>
                     </div>
                 </div>
-                <div ref={scrollContainerRef} className="max-h-[30vh] overflow-y-auto p-2 bg-card">
+                <div ref={scrollContainerRef} className="max-h-[30vh] overflow-y-auto p-2.5 md:p-2 bg-card">
                     {renderOpsListContent()}
                 </div>
             </div>
@@ -303,8 +303,8 @@ export function OperationQueueProgress() {
             {/* Floating Action Button */}
             <div 
                 className={`
-                    w-12 h-12 bg-background shadow-lg rounded-full border flex items-center justify-center cursor-pointer hover:bg-muted transition-all duration-300
-                    ${isExpanded ? 'bg-muted shadow-md' : ''}
+                    mobile-chrome-surface w-14 h-14 md:w-12 md:h-12 rounded-full border border-border/60 flex items-center justify-center cursor-pointer hover:bg-muted transition-all duration-300 md:bg-background md:shadow-lg
+                    ${isExpanded ? 'bg-muted md:bg-muted md:shadow-md' : ''}
                 `}
                 onClick={() => { setIsExpanded(!isExpanded); }}
                 title="Operation Queue"

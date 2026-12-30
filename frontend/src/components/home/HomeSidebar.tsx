@@ -50,8 +50,8 @@ function StorageIndicator({
   );
 
   const shell = (children: React.ReactNode) => (
-    <div className="px-3 pt-3 pb-1 shrink-0">
-      <div className="surface-raised rounded-xl px-3.5 py-3">
+    <div className="px-3 pt-0 pb-1 shrink-0 md:pt-3">
+      <div className="surface-raised max-lg:border-0! rounded-xl px-3.5 py-3">
         {children}
       </div>
     </div>
@@ -237,12 +237,12 @@ export default function HomeSidebar({ isOpen, onClose, isWsConnected, isHealthCo
         `}
       >
         <div className="w-72 flex flex-col h-full overflow-hidden">
-          <div className="px-4 py-3 border-b flex items-center justify-between shrink-0 h-16 md:h-14">
+          <div className="px-4 py-3 border-b max-lg:border-b-0 flex items-center justify-between shrink-0 h-20 md:h-14">
             <div 
-              className="flex items-center gap-2 cursor-pointer"
+              className="flex items-center gap-2.5 cursor-pointer"
               onClick={() => { handleNavigate("/home"); }}
             >
-              <Logo className="w-8 h-8 object-contain shrink-0" />
+              <Logo className="h-11 w-11 md:h-8 md:w-8 object-contain shrink-0" />
               <h1 className="text-xl font-bold text-foreground tracking-tight">{titleName ?? "GoNet Drive"}</h1>
             </div>
             <div className="flex items-center gap-2">

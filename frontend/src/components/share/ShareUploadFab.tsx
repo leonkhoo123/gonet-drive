@@ -28,13 +28,13 @@ export function ShareUploadFab({
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="icon"
-            className="h-14 w-14 rounded-full bg-background text-foreground shadow-lg hover:bg-muted transition-all duration-300"
+            className="mobile-chrome-surface h-14 w-14 rounded-full border border-border/60 p-0 text-foreground hover:bg-muted transition-all duration-300"
             aria-label="Create or upload files"
             title="Create or upload files"
           >
-            <Plus className="w-7 h-7" />
+            <Plus className="size-7" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={12}>
