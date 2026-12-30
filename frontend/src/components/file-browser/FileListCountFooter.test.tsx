@@ -26,13 +26,17 @@ function renderList(list: ReactElement) {
   );
 }
 
-function expectNoCountsAndSpacer(container: HTMLElement) {
-  expect(screen.queryByText(/folder\(s\)|file\(s\)|item\(s\)|matching of/)).not.toBeInTheDocument();
-  const spacer = container.querySelector("[data-file-list-footer-spacer]");
-  expect(spacer).not.toBeNull();
-  expect(spacer).toHaveAttribute("aria-hidden", "true");
-  expect(spacer).toBeVisible();
-  expect(spacer?.textContent).toBe("");
+function expectFooterCounts(container: HTMLElement, text: string) {
+  const counts = screen.getByText(text);
+  expect(counts).toBeVisible();
+
+  const footer = counts.closest("div");
+  expect(footer).not.toBeNull();
+  expect(footer?.textContent).toBe(text);
+  expect(footer).toHaveClass("border-t-0", "lg:border-t", "md:mt-2", "border-border/50");
+  expect(footer).not.toHaveClass("border-t");
+  expect(footer).not.toHaveClass("md:border-t");
+  expect(container.querySelector("[data-file-list-footer-spacer]")).toBeNull();
 }
 
 function ownerList(overrides: OwnerOverrides = {}) {
@@ -133,9 +137,9 @@ const listVariants = [
 ];
 
 const viewports = [
-  { name: "mobile", width: 375, showsCounts: false },
-  { name: "compact", width: 800, showsCounts: false },
-  { name: "desktop", width: 1280, showsCounts: true },
+  { name: "mobile", width: 375 },
+  { name: "compact", width: 800 },
+  { name: "desktop", width: 1280 },
 ];
 
 beforeEach(() => {
@@ -150,18 +154,13 @@ describe.each(listVariants)("$name counts footer", (variant) => {
       installViewport({ width: viewport.width, coarse: viewport.width < 1024 });
     });
 
-    it("shows the folder/file counts only on desktop", () => {
+    it("shows the folder/file counts with a desktop-only border", () => {
       const { container } = renderList(variant.renderList({}));
 
-      if (viewport.showsCounts) {
-        expect(screen.getByText("1 folder(s), 2 file(s), total 3 item(s)")).toBeVisible();
-        expect(container.querySelector("[data-file-list-footer-spacer]")).toBeNull();
-      } else {
-        expectNoCountsAndSpacer(container);
-      }
+      expectFooterCounts(container, "1 folder(s), 2 file(s), total 3 item(s)");
     });
 
-    it("shows search matching counts only on desktop", () => {
+    it("shows search matching counts with a desktop-only border", () => {
       const { container } = renderList(variant.renderList({
         searchQuery: "Report",
         items: makeListing(
@@ -170,41 +169,26 @@ describe.each(listVariants)("$name counts footer", (variant) => {
         ),
       }));
 
-      if (viewport.showsCounts) {
-        expect(screen.getByText("2 matching of 3 item(s)")).toBeVisible();
-        expect(container.querySelector("[data-file-list-footer-spacer]")).toBeNull();
-      } else {
-        expectNoCountsAndSpacer(container);
-      }
+      expectFooterCounts(container, "2 matching of 3 item(s)");
     });
 
-    it("shows the empty-folder footer only on desktop", () => {
+    it("shows the empty-folder footer with a desktop-only border", () => {
       const { container } = renderList(variant.renderList({
         items: makeListing([]),
       }));
 
       expect(screen.getByText("This folder is empty.")).toBeVisible();
-      if (viewport.showsCounts) {
-        expect(screen.getByText("0 folder(s), 0 file(s), total 0 item(s)")).toBeVisible();
-        expect(container.querySelector("[data-file-list-footer-spacer]")).toBeNull();
-      } else {
-        expectNoCountsAndSpacer(container);
-      }
+      expectFooterCounts(container, "0 folder(s), 0 file(s), total 0 item(s)");
     });
 
-    it("shows the search no-match footer only on desktop", () => {
+    it("shows the search no-match footer with a desktop-only border", () => {
       const { container } = renderList(variant.renderList({
         searchQuery: "Missing",
         items: makeListing([], { count: 3, folder_count: 1, file_count: 2 }),
       }));
 
       expect(screen.getByText(/No items match/)).toBeVisible();
-      if (viewport.showsCounts) {
-        expect(screen.getByText("0 matching of 3 item(s)")).toBeVisible();
-        expect(container.querySelector("[data-file-list-footer-spacer]")).toBeNull();
-      } else {
-        expectNoCountsAndSpacer(container);
-      }
+      expectFooterCounts(container, "0 matching of 3 item(s)");
     });
   });
 });
@@ -220,19 +204,13 @@ describe("owner list virtualized list view", () => {
       vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
     });
 
-    it("renders virtualized rows and only shows footer counts on desktop", () => {
+    it("renders virtualized rows and shows footer counts with a desktop-only border", () => {
       const { container } = renderList(<OwnerListWithScroll />);
 
       expect(screen.getByText("Documents")).toBeVisible();
       expect(screen.getByText("Report.pdf")).toBeVisible();
       expect(screen.getByText("Notes.txt")).toBeVisible();
-
-      if (viewport.showsCounts) {
-        expect(screen.getByText("1 folder(s), 2 file(s), total 3 item(s)")).toBeVisible();
-        expect(container.querySelector("[data-file-list-footer-spacer]")).toBeNull();
-      } else {
-        expectNoCountsAndSpacer(container);
-      }
+      expectFooterCounts(container, "1 folder(s), 2 file(s), total 3 item(s)");
     });
   });
 });

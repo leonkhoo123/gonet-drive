@@ -179,7 +179,7 @@ export default function ShareFileList({
   onToggleSearchCaseSensitive,
 }: ShareFileListProps) {
   const isSearchActive = searchQuery !== "";
-  const { isDesktop, isCompact, useMobileRows } = useViewportLayout();
+  const { isCompact, useMobileRows } = useViewportLayout();
   const { viewMode } = usePreferences();
   // Swipe-to-go-back state
   const [swipeDir, setSwipeDir] = useState<'left' | 'right' | null>(null);
@@ -240,18 +240,17 @@ export default function ShareFileList({
   const displayItems = accessDenied ? undefined : items;
   const matchingCount = displayItems?.items?.length ?? 0;
   const totalCount = displayItems?.count ?? (displayItems?.folder_count ?? 0) + (displayItems?.file_count ?? 0);
-  const footerText = isSearchActive
-    ? `${String(matchingCount)} matching of ${String(totalCount)} item(s)`
-    : displayItems?.folder_count !== undefined
-      ? `${String(displayItems.folder_count)} folder(s), ${String(displayItems.file_count)} file(s), total ${String(displayItems.count)} item(s)`
-      : `total ${String(matchingCount)} item(s)`;
-  const footer = !displayItems ? null : isDesktop ? (
-    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[44px] border-t md:mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
-      <span>{footerText}</span>
+  const footer = displayItems ? (
+    <div className="flex items-center justify-center text-sm text-muted-foreground min-h-[44px] border-t-0 lg:border-t md:mt-2 border-border/50 [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]">
+      {isSearchActive ? (
+        <span>{matchingCount} matching of {totalCount} item(s)</span>
+      ) : displayItems.folder_count !== undefined ? (
+        <span>{displayItems.folder_count} folder(s), {displayItems.file_count} file(s), total {displayItems.count} item(s)</span>
+      ) : (
+        <span>total {matchingCount} item(s)</span>
+      )}
     </div>
-  ) : (
-    <div data-file-list-footer-spacer className="min-h-[44px] md:mt-2" aria-hidden="true" />
-  );
+  ) : null;
 
   useEffect(() => {
     if (scrollElement) {
