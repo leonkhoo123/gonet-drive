@@ -219,8 +219,29 @@ describe("MobileFileListItem", () => {
     expect(selection).toHaveAttribute("aria-pressed", "false");
     expect(selection).toHaveClass("size-12");
     const circle = selection.firstElementChild;
-    expect(circle).toHaveClass("border-[1.5px]", "border-muted-foreground/50", "bg-background");
+    expect(circle).toHaveClass(
+      "border-[1.5px]",
+      "border-muted-foreground/50",
+      "bg-background",
+      "ring-2",
+      "ring-background",
+      "shadow-sm",
+    );
     expect(circle).not.toHaveClass("border-primary", "border-2");
+  });
+
+  it("stops pointerdown propagation from the selection indicator so parent long press does not fire", () => {
+    const onPointerDown = vi.fn();
+    const { props } = renderItem(file, { isSelectionMode: true, onPointerDown });
+    const selection = screen.getByRole("button", { name: `Select ${file.name}` });
+
+    fireEvent.pointerDown(selection);
+
+    expect(onPointerDown).not.toHaveBeenCalled();
+    expect(props.onActivate).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(getFileRow());
+    expect(onPointerDown).toHaveBeenCalledTimes(1);
   });
 
   it("forwards context menu events to onContextMenu and keeps selection indicator suppression", () => {
@@ -306,7 +327,7 @@ describe("MobileFileListItem", () => {
     expect(screen.getByText("Unavailable")).toHaveAttribute("title", "Folder item count is unavailable");
   });
 
-  it("places a grid selection circle on the top-left card corner and the shared indicator top-right", () => {
+  it("places a grid selection circle inside the top-right thumbnail area and relocates the shared indicator top-left", () => {
     renderItem({ ...file, isShared: true, type: "dir", item_count: 24 }, {
       viewMode: "grid",
       isSelected: true,
@@ -316,23 +337,46 @@ describe("MobileFileListItem", () => {
     const selection = screen.getByRole("button", { name: `Deselect ${file.name}` });
     expect(selection).toHaveClass(
       "absolute",
-      "-left-3",
-      "-top-3",
+      "right-7",
+      "top-7",
       "items-start",
-      "justify-start",
+      "justify-end",
       "size-12",
     );
-    expect(selection.firstElementChild).toHaveClass("size-6", "border-primary", "bg-primary");
+    expect(selection).not.toHaveClass("-left-3", "-top-3", "justify-start", "right-4", "top-4");
+    const tick = selection.firstElementChild;
+    expect(tick).toHaveClass("size-6", "border-primary", "bg-primary");
+    // 48px tappable hit area around the 24px tick.
+    expect(selection).toHaveClass("size-12");
+    expect(tick).toHaveClass("size-6");
     const shared = screen.getByRole("img", { name: "Shared" });
-    expect(shared.parentElement).toHaveClass("absolute", "right-2", "top-3");
+    expect(shared.parentElement).toHaveClass("absolute", "left-2", "top-3");
+    expect(shared.parentElement).not.toHaveClass("right-2");
+
+    const row = document.getElementById("file-item-2");
+    expect(row).toHaveClass("flex-col", "bg-transparent", "p-3", "overflow-hidden");
+    expect(row).not.toHaveClass("border-primary/30", "bg-primary/10");
+    // Tick is a sibling overlaid on the card, not clipped by the card overflow.
+    expect(selection.parentElement).toBe(row?.parentElement);
+    expect(selection.parentElement).not.toHaveClass("overflow-hidden");
+    const previewWrapper = getPreviewWrapper(getFileRow());
+    expect(previewWrapper.parentElement).toBe(row);
 
     const modified = screen.getByText(formatLastModified(file.modified));
     const count = screen.getByText("24 items");
     expect(modified.parentElement).toBe(count.parentElement);
     expect(modified.parentElement).toHaveClass("flex", "justify-between", "min-w-0");
-    const row = document.getElementById("file-item-2");
-    expect(row).toHaveClass("flex-col", "bg-transparent");
-    expect(row).not.toHaveClass("border-primary/30", "bg-primary/10");
+  });
+
+  it("keeps the shared indicator top-right in normal grid mode", () => {
+    renderItem({ ...file, isShared: true, type: "dir", item_count: 24 }, {
+      viewMode: "grid",
+      isSelectionMode: false,
+    });
+
+    const shared = screen.getByRole("img", { name: "Shared" });
+    expect(shared.parentElement).toHaveClass("absolute", "right-2", "top-3");
+    expect(shared.parentElement).not.toHaveClass("left-2");
   });
 
   it("keeps normal grid items free of selection controls and reserved checkbox spacing", () => {
@@ -375,9 +419,16 @@ describe("MobileFileListItem", () => {
     view.rerender(<MobileFileListItem {...baseProps} isSelectionMode isSelected={false} />);
     const unselectedButton = screen.getByRole("button", { name: `Select ${mediaFile.name}` });
     expect(unselectedButton).toBeVisible();
-    expect(unselectedButton).toHaveClass("absolute", "-left-3", "-top-3", "items-start", "justify-start", "size-12");
+    expect(unselectedButton).toHaveClass("absolute", "right-7", "top-7", "items-start", "justify-end", "size-12");
+    expect(unselectedButton).not.toHaveClass("-left-3", "-top-3", "justify-start", "right-4", "top-4");
     expect(unselectedButton).toHaveAttribute("aria-pressed", "false");
-    expect(unselectedButton.firstElementChild).toHaveClass("border-muted-foreground/50", "bg-background");
+    expect(unselectedButton.firstElementChild).toHaveClass(
+      "border-muted-foreground/50",
+      "bg-background",
+      "ring-2",
+      "ring-background",
+      "shadow-sm",
+    );
     expectStableLayout();
 
     view.rerender(<MobileFileListItem {...baseProps} isSelectionMode isSelected />);

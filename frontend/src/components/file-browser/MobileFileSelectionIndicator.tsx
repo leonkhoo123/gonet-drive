@@ -1,4 +1,4 @@
-import type { MouseEvent, TouchEvent } from "react";
+import type { MouseEvent, PointerEvent, TouchEvent } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,9 @@ export function MobileFileSelectionIndicator({
   const stopTouchPropagation = (event: TouchEvent<HTMLButtonElement>) => {
     event.stopPropagation();
   };
+  const stopPointerPropagation = (event: PointerEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+  };
 
   return (
     <Button
@@ -30,7 +33,7 @@ export function MobileFileSelectionIndicator({
       className={cn(
         "z-10 size-12 shrink-0 touch-manipulation rounded-full p-0 active:scale-95 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         viewMode === "list" && "absolute left-0 top-1/2 -translate-y-1/2",
-        viewMode === "grid" && "absolute -left-3 -top-3 items-start justify-start",
+        viewMode === "grid" && "absolute right-7 top-7 items-start justify-end",
       )}
       aria-label={label}
       title={label}
@@ -43,6 +46,7 @@ export function MobileFileSelectionIndicator({
         event.preventDefault();
         event.stopPropagation();
       }}
+      onPointerDown={stopPointerPropagation}
       onTouchStart={stopTouchPropagation}
       onTouchEnd={stopTouchPropagation}
       onTouchMove={stopTouchPropagation}
@@ -51,7 +55,7 @@ export function MobileFileSelectionIndicator({
       <span
         aria-hidden="true"
         className={cn(
-          "flex size-6 items-center justify-center rounded-full border-[1.5px] transition-colors motion-reduce:transition-none",
+          "flex size-6 items-center justify-center rounded-full border-[1.5px] shadow-sm ring-2 ring-background transition-colors motion-reduce:transition-none",
           isSelected
             ? "border-primary bg-primary text-primary-foreground"
             : "border-muted-foreground/50 bg-background text-primary",
