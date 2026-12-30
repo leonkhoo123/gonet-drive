@@ -12,6 +12,16 @@ const OperationProgressContext = createContext<OperationProgressContextType | un
 
 const RESYNC_TIMEOUT_MS = 5000;
 
+const isPendingStatus = (status: OperationMessage['opStatus']) =>
+    status === 'queued' || status === 'starting' || status === 'in-progress' || status === 'waiting';
+
+// Uploads are driven entirely by the client: the server has no operation
+// metadata for them, so check_progress can never confirm or reject them.
+// Removing them on reconnect would wipe queued uploads while leaving the
+// currently uploading one (re-added by its progress events) visible.
+const isServerTrackedPending = (op: OperationMessage) =>
+    op.opType !== 'upload' && isPendingStatus(op.opStatus);
+
 export function OperationProgressProvider({ children }: { children: ReactNode }) {
     const [operations, setOperations] = useState<Record<string, OperationMessage>>({});
     const operationsRef = useRef<Record<string, OperationMessage>>({});
@@ -36,12 +46,16 @@ export function OperationProgressProvider({ children }: { children: ReactNode })
 
     useEffect(() => {
         const handleReconnected = () => {
+            if (resyncTimerRef.current) {
+                clearTimeout(resyncTimerRef.current);
+                resyncTimerRef.current = null;
+            }
+
             const ops = operationsRef.current;
             let pendingCount = 0;
 
             for (const opId in ops) {
-                const op = ops[opId];
-                if (op.opStatus === 'queued' || op.opStatus === 'starting' || op.opStatus === 'in-progress' || op.opStatus === 'waiting') {
+                if (isServerTrackedPending(ops[opId])) {
                     pendingCount++;
                     wsClient.send({ type: 'check_progress', opId });
                 }
@@ -49,17 +63,13 @@ export function OperationProgressProvider({ children }: { children: ReactNode })
 
             if (pendingCount === 0) return;
 
-            if (resyncTimerRef.current) {
-                clearTimeout(resyncTimerRef.current);
-            }
-
             resyncTimerRef.current = setTimeout(() => {
                 resyncTimerRef.current = null;
                 setOperations(prev => {
                     const result: Record<string, OperationMessage> = {};
                     for (const key in prev) {
                         const op = prev[key];
-                        if (op.opStatus !== 'queued' && op.opStatus !== 'starting' && op.opStatus !== 'in-progress' && op.opStatus !== 'waiting') {
+                        if (!isServerTrackedPending(op)) {
                             result[key] = op;
                         }
                     }
