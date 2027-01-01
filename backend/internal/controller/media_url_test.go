@@ -3,6 +3,7 @@ package controller_test
 import (
 	"crypto/md5"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -57,6 +58,19 @@ func prepareCachedThumbnail(t *testing.T, repoRoot, filePath, content string) {
 	require.NoError(t, os.Chtimes(filePath, time.Now().Add(-time.Hour), time.Now().Add(-time.Hour)))
 }
 
+func prepareCachedPreview(t *testing.T, repoRoot, filePath, content string) {
+	t.Helper()
+	previewsDir := filepath.Join(repoRoot, util.CloudReserveDirName, ".previews")
+	require.NoError(t, os.MkdirAll(previewsDir, 0o755))
+	stat, err := os.Stat(filePath)
+	require.NoError(t, err)
+	absPath, err := filepath.Abs(filePath)
+	require.NoError(t, err)
+	hash := md5.Sum([]byte(absPath))
+	previewPath := filepath.Join(previewsDir, fmt.Sprintf("%s-%d-%d.webp", hex.EncodeToString(hash[:]), stat.ModTime().UnixNano(), stat.Size()))
+	require.NoError(t, os.WriteFile(previewPath, []byte(content), 0o644))
+}
+
 func TestOwnerMediaURLs_RoundTripLiteralSpecialFilenames(t *testing.T) {
 	router, cfg, db := setupFileRouter(t)
 	testutil.CreateTestUser(t, db, "mediaowner", "pass123", "user")
@@ -70,6 +84,7 @@ func TestOwnerMediaURLs_RoundTripLiteralSpecialFilenames(t *testing.T) {
 	for _, name := range photoNames {
 		filePath := writeTestFile(t, cfg.Server.FileRoot, name, "photo:"+name)
 		prepareCachedThumbnail(t, cfg.Server.FileRoot, filePath, "thumbnail:"+name)
+		prepareCachedPreview(t, cfg.Server.FileRoot, filePath, "preview:"+name)
 	}
 	videoName := "literal%2F movie?.mp4"
 	videoPath := writeTestFile(t, cfg.Server.FileRoot, videoName, "video:"+videoName)
@@ -101,6 +116,12 @@ func TestOwnerMediaURLs_RoundTripLiteralSpecialFilenames(t *testing.T) {
 		thumbnail := requestReturnedURL(t, router, thumbnailURL, accessCookie, "")
 		require.Equal(t, http.StatusOK, thumbnail.Code, "thumbnail URL %q", thumbnailURL)
 		assert.Equal(t, "thumbnail:"+name, thumbnail.Body.String())
+
+		previewURL := strings.Replace(mediaURL, "/photo/play/", "/photo/preview/", 1)
+		require.NotEqual(t, mediaURL, previewURL)
+		preview := requestReturnedURL(t, router, previewURL, accessCookie, "")
+		require.Equal(t, http.StatusOK, preview.Code, "preview URL %q", previewURL)
+		assert.Equal(t, "preview:"+name, preview.Body.String())
 	}
 
 	videoItem := items[videoName]
@@ -140,6 +161,7 @@ func TestShareMediaURLs_RoundTripLiteralSpecialFilenamesAndShareID(t *testing.T)
 	for _, name := range photoNames {
 		filePath := writeTestFile(t, sharedRoot, name, "photo:"+name)
 		prepareCachedThumbnail(t, fix.WorkDir, filePath, "thumbnail:"+name)
+		prepareCachedPreview(t, fix.WorkDir, filePath, "preview:"+name)
 	}
 
 	listURL := "/api/share/file/list?share_id=" + url.QueryEscape(specialShareID)
@@ -172,5 +194,13 @@ func TestShareMediaURLs_RoundTripLiteralSpecialFilenamesAndShareID(t *testing.T)
 		thumbnail := requestReturnedURL(t, fix.Router, thumbnailURL, nil, fix.ShareJWT)
 		require.Equal(t, http.StatusOK, thumbnail.Code, "share thumbnail URL %q", thumbnailURL)
 		assert.Equal(t, "thumbnail:"+name, thumbnail.Body.String())
+
+		previewURL := strings.Replace(mediaURL, "/photo/play/", "/photo/preview/", 1)
+		preview := requestReturnedURL(t, fix.Router, previewURL, nil, fix.ShareJWT)
+		require.Equal(t, http.StatusOK, preview.Code, "share preview URL %q", previewURL)
+		assert.Equal(t, "preview:"+name, preview.Body.String())
 	}
+
+	unauthorizedPreview := requestReturnedURL(t, fix.Router, "/api/share/file/photo/preview/file/missing.png?share_id="+url.QueryEscape(specialShareID), nil, "")
+	assert.Equal(t, http.StatusUnauthorized, unauthorizedPreview.Code)
 }

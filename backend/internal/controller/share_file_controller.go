@@ -32,6 +32,7 @@ func ShareFileRoutes(router *gin.Engine, shareRepo repository.SharingRepository,
 		fileAccess.GET("/video/thumbnail/file/*filepath", ShareFileServe)
 		fileAccess.GET("/photo/play/file/*filepath", ShareFileServe)
 		fileAccess.GET("/photo/thumbnail/file/*filepath", ShareFileServe)
+		fileAccess.GET("/photo/preview/file/*filepath", ShareFileServe)
 		fileAccess.GET("/document/read/file/*filepath", ShareFileServe)
 
 		// Modify Authority required
@@ -199,6 +200,8 @@ func ShareFileServe(c *gin.Context) {
 		service.ServeVideo(c, config.AppConfig)
 	} else if strings.HasPrefix(c.Request.URL.Path, "/api/share/file/photo/thumbnail/") {
 		service.ServePhotoThumbnail(c, config.AppConfig)
+	} else if strings.HasPrefix(c.Request.URL.Path, "/api/share/file/photo/preview/") {
+		service.ServePhotoPreview(c, config.AppConfig)
 	} else if strings.HasPrefix(c.Request.URL.Path, "/api/share/file/photo/") {
 		service.ServePhoto(c, config.AppConfig)
 	} else if strings.HasPrefix(c.Request.URL.Path, "/api/share/file/document/") {

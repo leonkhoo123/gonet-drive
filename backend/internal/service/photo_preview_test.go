@@ -3,8 +3,11 @@ package service
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg"
+	"image/png"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +18,7 @@ import (
 	"time"
 
 	"go-file-server/internal/config"
+	"go-file-server/internal/util"
 
 	"github.com/gin-gonic/gin"
 	"github.com/h2non/bimg"
@@ -192,5 +196,217 @@ func newServePhotoRouter(cfg *config.CloudConfig) *gin.Engine {
 	router.GET("/api/user/photo/play/file/*filepath", func(c *gin.Context) {
 		ServePhoto(c, cfg)
 	})
+	router.GET("/api/user/photo/preview/file/*filepath", func(c *gin.Context) {
+		ServePhotoPreview(c, cfg)
+	})
 	return router
+}
+
+func createPhotoPNG(t *testing.T, path string, width, height int) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.Set(x, y, color.RGBA{R: uint8(x % 256), G: uint8(y % 256), B: 128, A: 255})
+		}
+	}
+	f, err := os.Create(path)
+	require.NoError(t, err)
+	defer f.Close()
+	require.NoError(t, png.Encode(f, img))
+}
+
+func createOrientedJPEG(t *testing.T, path string, width, height, orientation int) {
+	t.Helper()
+	var buf bytes.Buffer
+	require.NoError(t, jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, width, height)), &jpeg.Options{Quality: 90}))
+	data := buf.Bytes()
+	if orientation > 0 {
+		exifPayload := []byte{'E', 'x', 'i', 'f', 0, 0}
+		tiff := []byte{
+			'I', 'I', 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00,
+			0x01, 0x00,
+			0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00,
+			byte(orientation), 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x00, 0x00,
+		}
+		exifPayload = append(exifPayload, tiff...)
+		segmentLength := len(exifPayload) + 2
+		var out bytes.Buffer
+		out.Write(data[:2])
+		out.Write([]byte{0xFF, 0xE1, byte(segmentLength >> 8), byte(segmentLength)})
+		out.Write(exifPayload)
+		out.Write(data[2:])
+		data = out.Bytes()
+	}
+	require.NoError(t, os.WriteFile(path, data, 0644))
+}
+
+func newPreviewTestConfig(root string) *config.CloudConfig {
+	cfg := &config.CloudConfig{}
+	cfg.Server.FileRoot = root
+	cfg.Server.ThumbnailGenerationTimeout = 30 * time.Second
+	cfg.Server.ThumbnailMaxConcurrent = 1
+	return cfg
+}
+
+func TestGeneratePhotoViewerPreview_CapsLargeImage(t *testing.T) {
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "large.png")
+	createPhotoPNG(t, srcPath, 3000, 1500)
+
+	previewPath := filepath.Join(dir, "preview.webp")
+	require.NoError(t, GeneratePhotoViewerPreview(context.Background(), srcPath, previewPath))
+
+	data, err := os.ReadFile(previewPath)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(data), 4)
+	assert.Equal(t, "RIFF", string(data[0:4]))
+
+	size, err := bimg.NewImage(data).Size()
+	require.NoError(t, err)
+	assert.Equal(t, 1920, size.Width)
+	assert.Equal(t, 960, size.Height)
+}
+
+func TestGeneratePhotoViewerPreview_DoesNotEnlargeSmallImage(t *testing.T) {
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "small.png")
+	createPhotoPNG(t, srcPath, 800, 600)
+
+	previewPath := filepath.Join(dir, "preview.webp")
+	require.NoError(t, GeneratePhotoViewerPreview(context.Background(), srcPath, previewPath))
+
+	data, err := os.ReadFile(previewPath)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(data), 4)
+	assert.Equal(t, "RIFF", string(data[0:4]))
+
+	size, err := bimg.NewImage(data).Size()
+	require.NoError(t, err)
+	assert.Equal(t, 800, size.Width)
+	assert.Equal(t, 600, size.Height)
+}
+
+func TestGeneratePhotoViewerPreview_RespectsEXIFOrientation(t *testing.T) {
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "oriented.jpg")
+	createOrientedJPEG(t, srcPath, 2400, 1800, 6)
+
+	previewPath := filepath.Join(dir, "preview.webp")
+	require.NoError(t, GeneratePhotoViewerPreview(context.Background(), srcPath, previewPath))
+
+	data, err := os.ReadFile(previewPath)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(data), 4)
+	assert.Equal(t, "RIFF", string(data[0:4]))
+
+	size, err := bimg.NewImage(data).Size()
+	require.NoError(t, err)
+	assert.Equal(t, 1440, size.Width)
+	assert.Equal(t, 1920, size.Height)
+}
+
+func TestPreviewDimensions_HandlesOrientationAndExtremeAspect(t *testing.T) {
+	width, height := previewDimensions(2400, 1800, 6, 1920)
+	assert.Equal(t, 1440, width)
+	assert.Equal(t, 1920, height)
+
+	width, height = previewDimensions(10000, 1, 1, 1920)
+	assert.Equal(t, 1920, width)
+	assert.GreaterOrEqual(t, height, 1)
+}
+
+func TestServePhotoPreview_CreatesCachedPreviewWithMetadataFilename(t *testing.T) {
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "photo.png")
+	createPhotoPNG(t, srcPath, 800, 600)
+
+	cfg := newPreviewTestConfig(dir)
+	router := newServePhotoRouter(cfg)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/user/photo/preview/file/photo.png", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.Bytes()
+	require.GreaterOrEqual(t, len(body), 4)
+	assert.Equal(t, "RIFF", string(body[0:4]))
+
+	stat, err := os.Stat(srcPath)
+	require.NoError(t, err)
+	fullPath, err := util.SanitizeRepoPath(dir, "/photo.png")
+	require.NoError(t, err)
+	expectedName := fmt.Sprintf("%s-%d-%d.webp", md5Hex(fullPath), stat.ModTime().UnixNano(), stat.Size())
+	previewsDir := filepath.Join(dir, ".cloud_reserve", ".previews")
+	entries, err := os.ReadDir(previewsDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, expectedName, entries[0].Name())
+}
+
+func TestServePhotoPreview_RefreshesAccessTimeOnHit(t *testing.T) {
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "photo.png")
+	createPhotoPNG(t, srcPath, 400, 300)
+
+	cfg := newPreviewTestConfig(dir)
+	router := newServePhotoRouter(cfg)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/user/photo/preview/file/photo.png", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	previewsDir := filepath.Join(dir, ".cloud_reserve", ".previews")
+	entries, err := os.ReadDir(previewsDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	previewPath := filepath.Join(previewsDir, entries[0].Name())
+
+	oldTime := time.Now().Add(-48 * time.Hour)
+	require.NoError(t, os.Chtimes(previewPath, oldTime, oldTime))
+
+	before := time.Now().Add(-time.Second)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/user/photo/preview/file/photo.png", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.Bytes()
+	require.GreaterOrEqual(t, len(body), 4)
+	assert.Equal(t, "RIFF", string(body[0:4]))
+
+	stat, err := os.Stat(previewPath)
+	require.NoError(t, err)
+	assert.True(t, stat.ModTime().After(before), "cache hit should refresh preview access time")
+}
+
+func TestServePhotoPreview_NewKeyWhenSourceChanges(t *testing.T) {
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "photo.png")
+	createPhotoPNG(t, srcPath, 400, 300)
+
+	cfg := newPreviewTestConfig(dir)
+	router := newServePhotoRouter(cfg)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/user/photo/preview/file/photo.png", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	createPhotoPNG(t, srcPath, 500, 250)
+	newModTime := time.Now().Add(2 * time.Second)
+	require.NoError(t, os.Chtimes(srcPath, newModTime, newModTime))
+
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/user/photo/preview/file/photo.png", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	stat, err := os.Stat(srcPath)
+	require.NoError(t, err)
+	fullPath, err := util.SanitizeRepoPath(dir, "/photo.png")
+	require.NoError(t, err)
+	expectedName := fmt.Sprintf("%s-%d-%d.webp", md5Hex(fullPath), stat.ModTime().UnixNano(), stat.Size())
+	previewsDir := filepath.Join(dir, ".cloud_reserve", ".previews")
+	entries, err := os.ReadDir(previewsDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	names := []string{entries[0].Name(), entries[1].Name()}
+	assert.Contains(t, names, expectedName)
 }
