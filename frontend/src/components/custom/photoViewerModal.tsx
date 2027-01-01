@@ -393,7 +393,7 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
         </div>
       </div>
 
-      {/* Mobile: wide hit zones w-1/5 for easy thumb navigation */}
+      {/* Mobile + compact: wide hit zones w-1/5 for easy thumb navigation */}
       {hasMultiple && (
         <>
           {/* Mobile left hit zone */}
@@ -407,7 +407,8 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
               triggerHitFlash("left");
               setTimeout(() => { goPrev(); }, 120);
             }}
-            className={`flex md:hidden absolute left-0 top-24 bottom-24 w-1/5 z-20 items-center justify-start pl-4 cursor-pointer rounded-r-xl transition-colors ${
+            data-nav-hit="prev"
+            className={`flex lg:hidden absolute left-0 top-24 bottom-24 w-1/5 z-20 items-center justify-start pl-4 cursor-pointer rounded-r-xl transition-colors ${
               flashSide === "left" ? "animate-hit-flash" : ""
             } ${isZoomed ? "pointer-events-none" : ""}`}
             title="Previous"
@@ -429,7 +430,8 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
               triggerHitFlash("right");
               setTimeout(() => { goNext(); }, 120);
             }}
-            className={`flex md:hidden absolute right-0 top-24 bottom-24 w-1/5 z-20 items-center justify-end pr-4 cursor-pointer rounded-l-xl transition-colors ${
+            data-nav-hit="next"
+            className={`flex lg:hidden absolute right-0 top-24 bottom-24 w-1/5 z-20 items-center justify-end pr-4 cursor-pointer rounded-l-xl transition-colors ${
               flashSide === "right" ? "animate-hit-flash" : ""
             } ${isZoomed ? "pointer-events-none" : ""}`}
             title="Next"
@@ -447,7 +449,8 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
               e.stopPropagation();
               goPrev();
             }}
-            className="hidden md:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 items-center justify-center w-12 h-12 rounded-full bg-black/40 hover:bg-black/60 transition-colors cursor-pointer"
+            data-nav-arrow="prev"
+            className="hidden lg:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 items-center justify-center w-12 h-12 rounded-full bg-black/40 hover:bg-black/60 transition-colors cursor-pointer"
             title="Previous"
             style={{ opacity: !uiVisible || isFirst ? 0 : 1, pointerEvents: isZoomed ? "none" : "auto" }}
           >
@@ -458,7 +461,8 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
               e.stopPropagation();
               goNext();
             }}
-            className="hidden md:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 items-center justify-center w-12 h-12 rounded-full bg-black/40 hover:bg-black/60 transition-colors cursor-pointer"
+            data-nav-arrow="next"
+            className="hidden lg:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 items-center justify-center w-12 h-12 rounded-full bg-black/40 hover:bg-black/60 transition-colors cursor-pointer"
             title="Next"
             style={{ opacity: !uiVisible || isLast ? 0 : 1, pointerEvents: isZoomed ? "none" : "auto" }}
           >
