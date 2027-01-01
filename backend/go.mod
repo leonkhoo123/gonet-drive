@@ -74,8 +74,8 @@ require (
 )
 
 require (
-	github.com/leonkhoo123/gonet-auth v1.0.4
-	github.com/leonkhoo123/gonet-auth/adapters/gin v1.0.4
+	github.com/leonkhoo123/gonet-auth v1.0.5
+	github.com/leonkhoo123/gonet-auth/adapters/gin v1.0.5
 )
 
 replace github.com/leonkhoo123/gonet-auth => ../../gonet-auth
