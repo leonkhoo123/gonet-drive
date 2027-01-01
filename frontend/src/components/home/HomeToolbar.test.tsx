@@ -162,3 +162,29 @@ describe("HomeToolbar overflow menu", () => {
     expect(screen.queryByRole("menuitem", { name: "Share" })).not.toBeInTheDocument();
   });
 });
+
+describe("HomeToolbar pin button", () => {
+  it("renders the pin button before the More actions button when a folder is selected", () => {
+    renderToolbar({ selectedFolderPath: "/Folder", isPinned: false });
+    const pinButton = screen.getByTitle("Pin to sidebar");
+    const moreButton = screen.getByRole("button", { name: "More actions" });
+    expect(
+      pinButton.compareDocumentPosition(moreButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("renders the unpin button before More actions when the folder is pinned", () => {
+    renderToolbar({ selectedFolderPath: "/Folder", isPinned: true });
+    const pinButton = screen.getByTitle("Unpin from sidebar");
+    const moreButton = screen.getByRole("button", { name: "More actions" });
+    expect(
+      pinButton.compareDocumentPosition(moreButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("does not render a pin button when no folder is selected", () => {
+    renderToolbar({ selectedFolderPath: null });
+    expect(screen.queryByTitle("Pin to sidebar")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Unpin from sidebar")).not.toBeInTheDocument();
+  });
+});

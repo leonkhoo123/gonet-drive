@@ -143,6 +143,20 @@ export default function HomeToolbar({
         <Download className="h-4 w-4" />
       </Button>
 
+      {selectedFolderPath && (
+        <Button variant="ghost" size="sm" className="h-8 w-8 p-0"
+          onClick={() => {
+            if (isPinned) {
+              onUnpinFolder(selectedFolderPath);
+            } else {
+              onPinFolder(selectedFolderPath);
+            }
+          }}
+          title={isPinned ? "Unpin from sidebar" : "Pin to sidebar"}>
+          {isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+        </Button>
+      )}
+
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -201,20 +215,6 @@ export default function HomeToolbar({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-
-      {selectedFolderPath && (
-        <Button variant="ghost" size="sm" className="h-8 w-8 p-0"
-          onClick={() => {
-            if (isPinned) {
-              onUnpinFolder(selectedFolderPath);
-            } else {
-              onPinFolder(selectedFolderPath);
-            }
-          }}
-          title={isPinned ? "Unpin from sidebar" : "Pin to sidebar"}>
-          {isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
-        </Button>
-      )}
 
       <div className="h-4 w-[1px] bg-border mx-1" />
       <DropdownMenu>
