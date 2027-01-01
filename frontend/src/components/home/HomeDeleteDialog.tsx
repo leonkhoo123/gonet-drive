@@ -27,7 +27,7 @@ export default function HomeDeleteDialog({
 }: HomeDeleteDialogProps) {
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:translate-x-0 max-md:translate-y-0 max-md:max-w-none! max-md:rounded-b-none max-md:rounded-t-3xl max-md:pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Delete Items</DialogTitle>
           <DialogDescription>
