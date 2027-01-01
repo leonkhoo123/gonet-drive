@@ -82,6 +82,7 @@ func TestOwnerRecycleBin_ServerSideRestrictions(t *testing.T) {
 		"/api/user/document/read/file/.cloud_delete/keep.txt",
 		"/api/user/photo/play/file/.cloud_delete/keep.txt",
 		"/api/user/photo/thumbnail/file/.cloud_delete/keep.txt",
+		"/api/user/photo/preview/file/.cloud_delete/keep.txt",
 		"/api/user/video/play/file/.cloud_delete/keep.txt",
 		"/api/user/video/thumbnail/file/.cloud_delete/keep.txt",
 		"/api/user/music/play/file/.cloud_delete/keep.txt",

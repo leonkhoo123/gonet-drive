@@ -255,6 +255,59 @@ func TestMaintainThumbnails_NoThumbDir(t *testing.T) {
 	assert.Equal(t, 0, generated)
 }
 
+func TestMaintainThumbnails_ExpiresOldPreviewsWithoutThumbDir(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	repo := repository.NewSQLiteThumbnailRepo(db)
+
+	rootDir := t.TempDir()
+	previewsDir := filepath.Join(rootDir, ".cloud_reserve", ".previews")
+	require.NoError(t, os.MkdirAll(previewsDir, 0755))
+
+	oldPreview := filepath.Join(previewsDir, "old.webp")
+	freshPreview := filepath.Join(previewsDir, "fresh.webp")
+	touchedPreview := filepath.Join(previewsDir, "touched.webp")
+	oldTemp := filepath.Join(previewsDir, ".preview-123.tmp")
+	nonWebP := filepath.Join(previewsDir, "keep.txt")
+	for _, path := range []string{oldPreview, freshPreview, touchedPreview, oldTemp, nonWebP} {
+		require.NoError(t, os.WriteFile(path, []byte("preview"), 0644))
+	}
+
+	oldTime := time.Now().Add(-8 * 24 * time.Hour)
+	freshTime := time.Now().Add(-1 * time.Hour)
+	touchedTime := time.Now().Add(-6 * 24 * time.Hour)
+	require.NoError(t, os.Chtimes(oldPreview, oldTime, oldTime))
+	require.NoError(t, os.Chtimes(freshPreview, freshTime, freshTime))
+	require.NoError(t, os.Chtimes(touchedPreview, touchedTime, touchedTime))
+	require.NoError(t, os.Chtimes(oldTemp, oldTime, oldTime))
+	require.NoError(t, os.Chtimes(nonWebP, oldTime, oldTime))
+
+	deleted, generated, err := maintainThumbnails(rootDir, repo)
+	require.NoError(t, err)
+	assert.Equal(t, 0, deleted)
+	assert.Equal(t, 0, generated)
+
+	_, err = os.Stat(oldPreview)
+	assert.True(t, os.IsNotExist(err))
+	_, err = os.Stat(oldTemp)
+	assert.True(t, os.IsNotExist(err))
+	assert.FileExists(t, freshPreview)
+	assert.FileExists(t, touchedPreview)
+	assert.FileExists(t, nonWebP)
+}
+
+func TestMaintainThumbnails_MissingPreviewDir(t *testing.T) {
+	db := testutil.SetupTestDB(t)
+	repo := repository.NewSQLiteThumbnailRepo(db)
+
+	rootDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(rootDir, ".cloud_reserve", ".thumbnails"), 0755))
+
+	deleted, generated, err := maintainThumbnails(rootDir, repo)
+	require.NoError(t, err)
+	assert.Equal(t, 0, deleted)
+	assert.Equal(t, 0, generated)
+}
+
 func TestMaintainThumbnails_StaleThumbnailReplaced(t *testing.T) {
 	db := testutil.SetupTestDB(t)
 	repo := repository.NewSQLiteThumbnailRepo(db)

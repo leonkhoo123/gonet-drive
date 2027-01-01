@@ -51,11 +51,55 @@ func StartThumbnailMaintenanceScheduler(rootPath string, repo repository.Thumbna
 	}()
 }
 
+const previewRetention = 7 * 24 * time.Hour
+
+func sweepPreviewCache(rootPath string) {
+	previewsDir := filepath.Join(rootPath, ".cloud_reserve", ".previews")
+	entries, err := os.ReadDir(previewsDir)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			logger.L.Warn("failed to read preview cache", "path", previewsDir, "err", err)
+		}
+		return
+	}
+
+	cutoff := time.Now().Add(-previewRetention)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		isWebP := strings.EqualFold(filepath.Ext(name), ".webp")
+		isTemp := strings.HasPrefix(name, ".preview-") && strings.HasSuffix(name, ".tmp")
+		if !isWebP && !isTemp {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			logger.L.Warn("failed to stat preview cache entry", "name", name, "err", err)
+			continue
+		}
+		if !info.ModTime().Before(cutoff) {
+			continue
+		}
+		previewPath := filepath.Join(previewsDir, name)
+		freshInfo, err := os.Stat(previewPath)
+		if err != nil || !freshInfo.ModTime().Before(cutoff) {
+			continue
+		}
+		if err := os.Remove(previewPath); err != nil && !os.IsNotExist(err) {
+			logger.L.Warn("failed to remove expired preview", "path", previewPath, "err", err)
+		}
+	}
+}
+
 func maintainThumbnails(rootPath string, repo repository.ThumbnailRepository) (deleted, generated int, err error) {
 	defer func() {
 		logger.L.Debug("storage calibration re-scanning")
 		storage.InitStorageManager(rootPath)
 	}()
+
+	sweepPreviewCache(rootPath)
 
 	thumbDir := filepath.Join(rootPath, ".cloud_reserve", ".thumbnails")
 	if _, e := os.Stat(thumbDir); os.IsNotExist(e) {

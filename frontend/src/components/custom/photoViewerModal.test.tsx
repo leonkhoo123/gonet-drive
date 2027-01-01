@@ -56,8 +56,40 @@ function findDesktopArrow(direction: "prev" | "next") {
   return button;
 }
 
+function findMainImage(container: HTMLElement) {
+  const img = container.querySelector<HTMLImageElement>("img.w-full.h-full.object-contain");
+  if (!img) throw new Error("Expected main image");
+  return img;
+}
+
+interface MockImageInstance {
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+  complete: boolean;
+  naturalWidth: number;
+  src: string;
+}
+
+let createdImages: MockImageInstance[] = [];
+
+function mockImageLoading() {
+  createdImages = [];
+  class MockImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    complete = false;
+    naturalWidth = 0;
+    src = "";
+    constructor() {
+      createdImages.push(this);
+    }
+  }
+  vi.stubGlobal("Image", MockImage);
+}
+
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("PhotoViewerModal side navigation hit zones", () => {
@@ -100,5 +132,43 @@ describe("PhotoViewerModal side navigation hit zones", () => {
       vi.advanceTimersByTime(120);
     });
     expect(screen.getByText("3 / 3")).toBeInTheDocument();
+  });
+});
+
+describe("PhotoViewerModal preview loading", () => {
+  it("requests the viewer preview for the main image and thumbnails for the strip", () => {
+    mockImageLoading();
+    const { container } = renderModal(photos[0]);
+
+    expect(findMainImage(container).src).toBe("http://localhost/photo/preview/one.jpg");
+    for (const img of container.querySelectorAll<HTMLImageElement>("button img")) {
+      expect(img.src).toMatch(/\/photo\/thumbnail\//);
+    }
+  });
+
+  it("falls back to the thumbnail when the preview fails", () => {
+    mockImageLoading();
+    const { container } = renderModal(photos[0]);
+    const mainImage = findMainImage(container);
+
+    expect(mainImage.src).toBe("http://localhost/photo/preview/one.jpg");
+    fireEvent.error(mainImage);
+    expect(findMainImage(container).src).toBe("http://localhost/photo/thumbnail/one.jpg");
+  });
+
+  it("swaps to the original image when preloading succeeds", () => {
+    mockImageLoading();
+    const { container } = renderModal(photos[0]);
+
+    expect(findMainImage(container).src).toBe("http://localhost/photo/preview/one.jpg");
+    expect(createdImages).toHaveLength(1);
+    expect(createdImages[0].src).toBe("http://localhost/photo/play/one.jpg");
+
+    act(() => {
+      createdImages[0].naturalWidth = 1600;
+      createdImages[0].onload?.();
+    });
+
+    expect(findMainImage(container).src).toBe("http://localhost/photo/play/one.jpg");
   });
 });

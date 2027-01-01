@@ -19,4 +19,9 @@ func PhotoRoutes(router *gin.RouterGroup, cfg *config.CloudConfig) {
 	api.GET("/thumbnail/file/*filepath", func(c *gin.Context) {
 		service.ServePhotoThumbnail(c, cfg)
 	})
+
+	// serve photo viewer preview
+	api.GET("/preview/file/*filepath", func(c *gin.Context) {
+		service.ServePhotoPreview(c, cfg)
+	})
 }

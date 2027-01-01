@@ -23,6 +23,12 @@ import (
 
 var thumbnailGroup singleflight.Group
 var photoPreviewGroup singleflight.Group
+var photoViewerPreviewGroup singleflight.Group
+
+func md5Hex(value string) string {
+	sum := md5.Sum([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
 
 func isHEIFPhoto(name string) bool {
 	ext := strings.ToLower(filepath.Ext(name))
@@ -226,4 +232,69 @@ func ServePhotoThumbnail(c *gin.Context, cfg *config.CloudConfig) {
 	}
 
 	c.File(thumbPath)
+}
+
+func ServePhotoPreview(c *gin.Context, cfg *config.CloudConfig) {
+	relPath := c.Param("filepath")
+	if rejectOwnerRecycleBinMedia(c, cfg, relPath) {
+		return
+	}
+	fullPath, err := util.SanitizeRepoPath(cfg.Server.FileRoot, relPath)
+	if err != nil {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+
+	stat, err := os.Stat(fullPath)
+	if err != nil || stat.IsDir() {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+
+	previewsDir := filepath.Join(cfg.Server.FileRoot, ".cloud_reserve", ".previews")
+	if err := os.MkdirAll(previewsDir, 0755); err != nil {
+		c.AbortWithStatus(http.StatusInternalServerError)
+		return
+	}
+
+	previewPath := filepath.Join(previewsDir, fmt.Sprintf("%s-%d-%d.webp", md5Hex(fullPath), stat.ModTime().UnixNano(), stat.Size()))
+
+	if _, err := os.Stat(previewPath); err == nil {
+		now := time.Now()
+		if err := os.Chtimes(previewPath, now, now); err != nil {
+			logger.L.Warn("failed to refresh preview access time", "path", previewPath, "err", err)
+		}
+		c.File(previewPath)
+		return
+	}
+
+	_, err, _ = photoViewerPreviewGroup.Do(previewPath, func() (interface{}, error) {
+		ctx, cancel := context.WithTimeout(c.Request.Context(), cfg.Server.ThumbnailGenerationTimeout)
+		defer cancel()
+
+		sem := GetThumbnailSemaphore()
+		if err := sem.Acquire(ctx); err != nil {
+			return nil, err
+		}
+		defer sem.Release()
+
+		return nil, GeneratePhotoViewerPreview(ctx, fullPath, previewPath)
+	})
+
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			c.Header("Retry-After", "5")
+			httpx.Err(c, http.StatusTooManyRequests, "photo preview generation is busy, retry after a few seconds")
+			return
+		}
+		logger.L.Error("photo viewer preview generation failed", "file", fullPath, "err", err)
+		c.AbortWithStatus(http.StatusInternalServerError)
+		return
+	}
+
+	now := time.Now()
+	if err := os.Chtimes(previewPath, now, now); err != nil {
+		logger.L.Warn("failed to refresh preview access time", "path", previewPath, "err", err)
+	}
+	c.File(previewPath)
 }

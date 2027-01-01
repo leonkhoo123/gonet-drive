@@ -3,7 +3,7 @@ import { X, Download, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { type FileInterface, downloadFiles } from "@/api/api-file";
 import { useDialogHistory } from "@/hooks/useDialogHistory";
 import { useForceDarkStatusBar } from "@/hooks/useForceDarkStatusBar";
-import { thumbUrl } from "./photoViewer/thumbUrl";
+import { previewUrl, thumbUrl } from "./photoViewer/thumbUrl";
 import { ThumbnailItem } from "./photoViewer/ThumbnailItem";
 import { usePhotoZoom } from "./photoViewer/usePhotoZoom";
 
@@ -26,6 +26,7 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
   const [showUI, setShowUI] = useState(true);
   // Two-layer loading: thumbnail first, then original HD
   const [originalReady, setOriginalReady] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
   const [thumbError, setThumbError] = useState(false);
   const [imageError, setImageError] = useState(false); // HD load error
   const [isClosing, setIsClosing] = useState(false); // swipe-down close animation state
@@ -114,6 +115,7 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
       setCurrentIndex(initialIndex);
       setShowUI(true);
       setOriginalReady(false);
+      setPreviewError(false);
       setThumbError(false);
       setImageError(false);
       setIsClosing(false);
@@ -215,6 +217,7 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
     if (zoomedRef.current) return;
     if (!isFirst) {
       setOriginalReady(false);
+      setPreviewError(false);
       setThumbError(false);
       setImageError(false);
       setCurrentIndex((i) => i - 1);
@@ -225,6 +228,7 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
     if (zoomedRef.current) return;
     if (!isLast) {
       setOriginalReady(false);
+      setPreviewError(false);
       setThumbError(false);
       setImageError(false);
       setCurrentIndex((i) => i + 1);
@@ -237,6 +241,7 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
       if (isScrollingStrip.current) return;
       if (index >= 0 && index < photoFiles.length) {
         setOriginalReady(false);
+        setPreviewError(false);
         setThumbError(false);
         setImageError(false);
         setCurrentIndex(index);
@@ -543,13 +548,23 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
         <img
           ref={imgRef}
           key={currentFile.url}
-          src={originalReady ? currentFile.url : thumbUrl(currentFile)}
+          src={
+            originalReady
+              ? currentFile.url
+              : previewError
+                ? thumbUrl(currentFile)
+                : previewUrl(currentFile)
+          }
           alt={currentFile.name}
           className="w-full h-full object-contain"
           draggable={false}
           onError={() => {
-            if (!originalReady) setThumbError(true);
-            else setImageError(true);
+            if (!originalReady) {
+              if (!previewError) setPreviewError(true);
+              else setThumbError(true);
+            } else {
+              setImageError(true);
+            }
           }}
         />
       </div>
