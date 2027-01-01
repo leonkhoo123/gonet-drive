@@ -113,6 +113,33 @@ describe("HomeToolbar overflow menu", () => {
     expect(props.onShare).toHaveBeenCalledWith("Missing.txt", false, undefined);
   });
 
+  it("shows Rename and Delete inside the More actions menu", async () => {
+    const user = userEvent.setup();
+    const { props } = renderToolbar({
+      selectedItemsSize: 1,
+      selectedItemName: "Report.pdf",
+      selectedItemType: "file",
+    });
+    expect(screen.queryByTitle("Rename")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Delete")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    expect(props.onRename).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(props.onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Rename and Delete in the More actions menu when unavailable", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ currentPath: "/.cloud_delete" });
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Rename" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("hides selection Share for recycle bin selections and .cloud_delete", async () => {
     const user = userEvent.setup();
     const view = renderToolbar({

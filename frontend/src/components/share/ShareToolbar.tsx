@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getGuestParentPath } from "@/components/file-browser/paths";
@@ -129,20 +130,60 @@ export default function ShareToolbar({
           <Button variant="ghost" size="sm" onClick={onPaste} disabled={clipboardItemsCount === 0 || (clipboardOperation === 'cut' && clipboardSourceDir === currentPath) || isRecycleBin || isSingleFile} className="h-8 w-8 p-0" title="Paste">
             <Clipboard className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="sm" onClick={onRename} disabled={selectedItemsSize !== 1 || isRecycleBin || isRecycleBinSelected} className="h-8 w-8 p-0" title="Rename">
-            <Pencil className="h-4 w-4" />
-          </Button>
         </>
-      )}
-      {authority === 'modify' && (
-        <Button variant="ghost" size="sm" onClick={onDelete} disabled={selectedItemsSize === 0 || isRecycleBinSelected} className="h-8 w-8 p-0 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30" title="Delete">
-          <Trash2 className="h-4 w-4" />
-        </Button>
       )}
       {!isAccessDenied && (
         <Button variant="ghost" size="sm" onClick={onDownload} disabled={(selectedItemsSize === 0 && isFolderEmpty) || isRecycleBinSelected || isRecycleBin} className="h-8 w-8 p-0" title="Download">
           <Download className="h-4 w-4" />
         </Button>
+      )}
+      {!isAccessDenied && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-8 p-0 text-muted-foreground"
+              aria-label="More actions"
+              title="More actions"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {authority === 'modify' && (
+              <>
+                <DropdownMenuItem
+                  onClick={onRename}
+                  disabled={selectedItemsSize !== 1 || isRecycleBin || isRecycleBinSelected}
+                >
+                  <Pencil className="mr-2 h-4 w-4" />
+                  <span>Rename</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={onDelete}
+                  disabled={selectedItemsSize === 0 || isRecycleBinSelected}
+                  className="text-red-500 focus:text-red-600 dark:focus:text-red-400"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  <span>Delete</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            {selectedItemsSize > 0 ? (
+              <DropdownMenuItem onClick={() => { onProperties?.(selectedItemName ?? undefined); }}>
+                <Info className="mr-2 h-4 w-4" />
+                <span>Info</span>
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => { onProperties?.(undefined, true); }} disabled={isSingleFile}>
+                <Info className="mr-2 h-4 w-4" />
+                <span>Folder info</span>
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
 
       {authority === 'modify' && (
@@ -182,35 +223,6 @@ export default function ShareToolbar({
       <Button variant="ghost" size="sm" onClick={onRefresh} className="h-8 w-8 p-0 text-muted-foreground" title="Refresh">
         <RefreshCcw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
       </Button>
-
-      {!isAccessDenied && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 p-0 text-muted-foreground"
-              aria-label="More actions"
-              title="More actions"
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {selectedItemsSize > 0 ? (
-              <DropdownMenuItem onClick={() => { onProperties?.(selectedItemName ?? undefined); }}>
-                <Info className="mr-2 h-4 w-4" />
-                <span>Info</span>
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onClick={() => { onProperties?.(undefined, true); }} disabled={isSingleFile}>
-                <Info className="mr-2 h-4 w-4" />
-                <span>Folder info</span>
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
     </div>
   );
 }

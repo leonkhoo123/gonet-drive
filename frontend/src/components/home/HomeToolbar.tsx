@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePreferences } from "@/context/PreferencesContext";
@@ -138,15 +139,68 @@ export default function HomeToolbar({
       <Button variant="ghost" size="sm" onClick={onPaste} disabled={clipboardItemsCount === 0 || (clipboardOperation === 'cut' && clipboardSourceDir === currentPath) || isRecycleBin} className="h-8 w-8 p-0" title="Paste">
         <Clipboard className="h-4 w-4" />
       </Button>
-      <Button variant="ghost" size="sm" onClick={onRename} disabled={selectedItemsSize !== 1 || isRecycleBin || isRecycleBinSelected} className="h-8 w-8 p-0" title="Rename">
-        <Pencil className="h-4 w-4" />
-      </Button>
-      <Button variant="ghost" size="sm" onClick={onDelete} disabled={selectedItemsSize === 0 || isRecycleBinSelected} className="h-8 w-8 p-0 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30" title="Delete">
-        <Trash2 className="h-4 w-4" />
-      </Button>
       <Button variant="ghost" size="sm" onClick={onDownload} disabled={(selectedItemsSize === 0 && isFolderEmpty) || isRecycleBinSelected || isRecycleBin} className="h-8 w-8 p-0" title="Download">
         <Download className="h-4 w-4" />
       </Button>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 w-8 p-0 text-muted-foreground"
+            aria-label="More actions"
+            title="More actions"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuItem
+            onClick={onRename}
+            disabled={selectedItemsSize !== 1 || isRecycleBin || isRecycleBinSelected}
+          >
+            <Pencil className="mr-2 h-4 w-4" />
+            <span>Rename</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={onDelete}
+            disabled={selectedItemsSize === 0 || isRecycleBinSelected}
+            className="text-red-500 focus:text-red-600 dark:focus:text-red-400"
+          >
+            <Trash2 className="mr-2 h-4 w-4" />
+            <span>Delete</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {selectedItemsSize > 0 ? (
+            <>
+              <DropdownMenuItem onClick={() => { onProperties?.(selectedItemName ?? undefined); }}>
+                <Info className="mr-2 h-4 w-4" />
+                <span>Info</span>
+              </DropdownMenuItem>
+              {showSelectedShare && (
+                <DropdownMenuItem onClick={() => { onShare(selectedItemName, false, selectedItemType ? selectedItemType === "file" : undefined); }}>
+                  <Share2 className="mr-2 h-4 w-4" />
+                  <span>Share</span>
+                </DropdownMenuItem>
+              )}
+            </>
+          ) : (
+            <>
+              <DropdownMenuItem onClick={() => { onProperties?.(undefined, true); }}>
+                <Info className="mr-2 h-4 w-4" />
+                <span>Folder info</span>
+              </DropdownMenuItem>
+              {showFolderShare && (
+                <DropdownMenuItem onClick={() => { onShare(undefined, true, false); }}>
+                  <Share2 className="mr-2 h-4 w-4" />
+                  <span>Share this folder</span>
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       {selectedFolderPath && (
         <Button variant="ghost" size="sm" className="h-8 w-8 p-0"
@@ -218,49 +272,6 @@ export default function HomeToolbar({
       <Button variant="ghost" size="sm" onClick={onRefresh} className="h-8 w-8 p-0 text-muted-foreground" title="Refresh">
         <RefreshCcw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
       </Button>
-
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 text-muted-foreground"
-            aria-label="More actions"
-            title="More actions"
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {selectedItemsSize > 0 ? (
-            <>
-              <DropdownMenuItem onClick={() => { onProperties?.(selectedItemName ?? undefined); }}>
-                <Info className="mr-2 h-4 w-4" />
-                <span>Info</span>
-              </DropdownMenuItem>
-              {showSelectedShare && (
-                <DropdownMenuItem onClick={() => { onShare(selectedItemName, false, selectedItemType ? selectedItemType === "file" : undefined); }}>
-                  <Share2 className="mr-2 h-4 w-4" />
-                  <span>Share</span>
-                </DropdownMenuItem>
-              )}
-            </>
-          ) : (
-            <>
-              <DropdownMenuItem onClick={() => { onProperties?.(undefined, true); }}>
-                <Info className="mr-2 h-4 w-4" />
-                <span>Folder info</span>
-              </DropdownMenuItem>
-              {showFolderShare && (
-                <DropdownMenuItem onClick={() => { onShare(undefined, true, false); }}>
-                  <Share2 className="mr-2 h-4 w-4" />
-                  <span>Share this folder</span>
-                </DropdownMenuItem>
-              )}
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
     </div>
   );
 }

@@ -53,6 +53,30 @@ describe("ShareToolbar overflow menu", () => {
     expect(screen.queryByRole("menuitem", { name: "Info" })).not.toBeInTheDocument();
   });
 
+  it("shows Rename and Delete inside the More actions menu for modify authority", async () => {
+    const user = userEvent.setup();
+    const { props } = renderToolbar({ selectedItemsSize: 1, selectedItemName: "Visible.txt" });
+    expect(screen.queryByTitle("Rename")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("Delete")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    expect(props.onRename).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(props.onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("omits Rename and Delete from the More actions menu for view authority", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ authority: "view", selectedItemsSize: 1, selectedItemName: "Visible.txt" });
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    expect(await screen.findByRole("menuitem", { name: "Info" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Rename" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
   it("shows selection Info and never a Share action", async () => {
     const user = userEvent.setup();
     const { props } = renderToolbar({ selectedItemsSize: 1, selectedItemName: "Visible.txt" });
