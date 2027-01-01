@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { X, Volume2, VolumeX, Loader2 } from "lucide-react";
 import type { FileInterface } from "@/api/api-file";
+import { useDialogHistory } from "@/hooks/useDialogHistory";
 
 interface LongPressPreviewModalProps {
   file: FileInterface | null;
@@ -88,6 +89,8 @@ export const LongPressPreviewModal: React.FC<LongPressPreviewModalProps> = ({
     setIsClosing(true);
     setTimeout(() => { onClose(); }, CLOSE_ANIM_DURATION);
   }, [onClose]);
+
+  useDialogHistory(!!file, onClose);
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     touchStartY.current = e.touches[0].clientY;
