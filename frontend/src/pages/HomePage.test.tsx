@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getMe } from "@/api/api-auth";
 import {
   copyFiles,
   deletePermanentFiles,
@@ -100,6 +102,7 @@ async function enterMobileSelection(user: ReturnType<typeof userEvent.setup>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getMe).mockResolvedValue({ username: "admin", role: "admin" });
   localStorage.clear();
   sessionStorage.clear();
   localStorage.setItem("preferences_viewMode", "grid");
@@ -269,7 +272,7 @@ describe("HomePage mobile behavior", () => {
     await waitFor(() => { expect(localStorage.getItem("preferences_viewMode")).toBe("grid"); });
   });
 
-  it("shows global app actions only in the root Home menu and keeps nested folder menus contextual", async () => {
+  it("shows global app actions only in the root Home Settings gear and keeps nested folder menus contextual", async () => {
     const user = userEvent.setup();
     installViewport({ width: 375 });
     vi.mocked(fetchDirList).mockImplementation((path) => Promise.resolve(
@@ -282,29 +285,30 @@ describe("HomePage mobile behavior", () => {
     expect(await screen.findByRole("button", { name: "Open folder Reports" })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "More options" }));
-    expect(screen.getByRole("menuitem", { name: /^Theme:/ })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Devices" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: /Hidden Files/ })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Manage Cloud" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Video Integrity Check" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Reload App" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Log Out" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: "Share this folder" })).not.toBeInTheDocument();
+    for (const name of ["Select", "List view", "Refresh", "Folder info"]) {
+      expect(screen.getByRole("menuitem", { name })).toBeVisible();
+    }
+    for (const name of [/^Theme:/, "Devices", /Hidden Files/, "Manage Cloud", "Video Integrity Check", "Reload App", "Log Out", "Share this folder"]) {
+      expect(screen.queryByRole("menuitem", { name })).not.toBeInTheDocument();
+    }
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    for (const name of [/^Theme:/, "Devices", /Hidden Files/, "Manage Cloud", "Video Integrity Check", "Reload App", "Log Out"]) {
+      expect(await screen.findByRole("menuitem", { name })).toBeVisible();
+    }
     await user.keyboard("{Escape}");
 
     touchClick(screen.getByRole("button", { name: "Open folder Reports" }));
     expect(await screen.findByText("Visible.txt")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "More options" }));
     expect(screen.getByRole("menuitem", { name: "Select" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Share this folder" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: /^Theme:/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /Hidden Files/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Devices" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Manage Cloud" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Video Integrity Check" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Reload App" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Log Out" })).not.toBeInTheDocument();
+    for (const name of [/^Theme:/, /Hidden Files/, "Devices", "Manage Cloud", "Video Integrity Check", "Reload App", "Log Out"]) {
+      expect(screen.queryByRole("menuitem", { name })).not.toBeInTheDocument();
+    }
   });
 
   it("preserves the mobile scroll position when opening search", async () => {
@@ -597,5 +601,87 @@ describe("HomePage desktop behavior and breakpoint transitions", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Share" }));
     expect(await screen.findByText("Single files are always shared as view-only.")).toBeVisible();
     expect(screen.getByRole("option", { name: "Allow Modification" }).closest("select")).toBeDisabled();
+  });
+});
+
+describe("HomePage settings gear and admin menu", () => {
+  const adminRoutes = (
+    <Routes>
+      <Route path="/home/*" element={<HomePage />} />
+      <Route path="/admin" element={<div>Admin route</div>} />
+    </Routes>
+  );
+
+  const openGear = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole("button", { name: "Settings" }));
+  };
+
+  async function expectLegacySettings(admin: boolean) {
+    const expected = ["Theme: Light", "Show Hidden Files", "Devices", ...(admin ? ["Manage Cloud", "Video Integrity Check"] : []), "Reload App", "Log Out"];
+    await waitFor(() => {
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(expected);
+    });
+  }
+
+  async function expectAdminWiring(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("menuitem", { name: "Video Integrity Check" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Video Integrity Check")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await openGear(user);
+    await user.click(await screen.findByRole("menuitem", { name: "Manage Cloud" }));
+    expect(await screen.findByText("Admin route")).toBeVisible();
+  }
+
+  it("shows all legacy settings on the desktop gear and wires admin actions", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 1280 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([]));
+    renderPage(adminRoutes);
+    await openGear(user);
+    await expectLegacySettings(true);
+    await expectAdminWiring(user);
+  });
+
+  it("shows all legacy settings on the mobile home root gear and wires admin actions", async () => {
+    const user = userEvent.setup();
+    installViewport({ width: 375 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([]));
+    renderPage(adminRoutes);
+    await openGear(user);
+    await expectLegacySettings(true);
+    await expectAdminWiring(user);
+  });
+
+  it("keeps the desktop gear on nested paths but hides the mobile gear", async () => {
+    const user = userEvent.setup();
+    const viewport = installViewport({ width: 1280 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([], { path: "/Reports" }));
+    renderPage(adminRoutes, ["/home/Reports"]);
+    await openGear(user);
+    await expectLegacySettings(true);
+    await user.keyboard("{Escape}");
+    viewport.setViewport({ width: 375, coarse: false });
+    expect(await screen.findByRole("button", { name: "Back to parent folder" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+  });
+
+  it("shows non-admin legacy items without admin items for non-admins on desktop and mobile home root", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getMe).mockResolvedValue({ username: "user", role: "user" });
+    const viewport = installViewport({ width: 1280 });
+    vi.mocked(fetchDirList).mockResolvedValue(makeListing([]));
+    renderPage(adminRoutes);
+    await openGear(user);
+    await expectLegacySettings(false);
+    await user.keyboard("{Escape}");
+    viewport.setViewport({ width: 375, coarse: false });
+    expect(await screen.findByRole("button", { name: "Open sidebar" })).toBeVisible();
+    await openGear(user);
+    await expectLegacySettings(false);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.queryByRole("menuitem", { name: "Manage Cloud" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Video Integrity Check" })).not.toBeInTheDocument();
   });
 });

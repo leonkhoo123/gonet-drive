@@ -18,6 +18,7 @@ import {
   Moon,
   RefreshCcw,
   ScanSearch,
+  Settings,
   Share2,
   Sliders,
   Sun,
@@ -27,8 +28,11 @@ import { toast } from "sonner";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { Button } from "@/components/ui/button";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getMe, logout } from "@/api/api-auth";
 import { useTheme } from "@/components/theme-provider";
@@ -222,48 +226,61 @@ export function HomeMobileBrowserChrome({
           <span>Empty Recycle Bin</span>
         </DropdownMenuItem>
       )}
-
-      {isHomeRoot && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={(event) => { event.preventDefault(); toggleTheme(); }}>
-            {theme === "light" ? <Sun className="mr-2 h-4 w-4" /> : theme === "dark" ? <Moon className="mr-2 h-4 w-4" /> : <Monitor className="mr-2 h-4 w-4" />}
-            <span>Theme: {theme.charAt(0).toUpperCase() + theme.slice(1)}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => { setShowHidden(!showHidden); }}>
-            {showHidden ? <Eye className="mr-2 h-4 w-4" /> : <EyeOff className="mr-2 h-4 w-4" />}
-            <span>{showHidden ? "Hide Hidden Files" : "Show Hidden Files"}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => { setDevicesModalOpen(true); }}>
-            <MonitorSmartphone className="mr-2 h-4 w-4" />
-            <span>Devices</span>
-          </DropdownMenuItem>
-          {isAdmin && (
-            <DropdownMenuItem onClick={() => { void navigate("/admin"); }}>
-              <Sliders className="mr-2 h-4 w-4" />
-              <span>Manage Cloud</span>
-            </DropdownMenuItem>
-          )}
-          {isAdmin && (
-            <DropdownMenuItem onClick={() => { setIntegrityModalOpen(true); }}>
-              <ScanSearch className="mr-2 h-4 w-4" />
-              <span>Video Integrity Check</span>
-            </DropdownMenuItem>
-          )}
-
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => { void handleReload(); }}>
-            <RefreshCcw className="mr-2 h-4 w-4" />
-            <span>Reload App</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => { void handleLogout(); }} className="text-destructive focus:text-destructive">
-            <LogOut className="mr-2 h-4 w-4" />
-            <span>Log Out</span>
-          </DropdownMenuItem>
-        </>
-      )}
     </>
   );
+
+  const settingsControl = isHomeRoot ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-[3.25rem] w-[3.25rem] rounded-full text-foreground"
+          aria-label="Settings"
+          title="Settings"
+        >
+          <Settings className="size-6" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuItem onSelect={(event) => { event.preventDefault(); toggleTheme(); }}>
+          {theme === "light" ? <Sun className="mr-2 h-4 w-4" /> : theme === "dark" ? <Moon className="mr-2 h-4 w-4" /> : <Monitor className="mr-2 h-4 w-4" />}
+          <span>Theme: {theme.charAt(0).toUpperCase() + theme.slice(1)}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => { setShowHidden(!showHidden); }}>
+          {showHidden ? <Eye className="mr-2 h-4 w-4" /> : <EyeOff className="mr-2 h-4 w-4" />}
+          <span>{showHidden ? "Hide Hidden Files" : "Show Hidden Files"}</span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => { setDevicesModalOpen(true); }}>
+          <MonitorSmartphone className="mr-2 h-4 w-4" />
+          <span>Devices</span>
+        </DropdownMenuItem>
+        {isAdmin && (
+          <DropdownMenuItem onClick={() => { void navigate("/admin"); }}>
+            <Sliders className="mr-2 h-4 w-4" />
+            <span>Manage Cloud</span>
+          </DropdownMenuItem>
+        )}
+        {isAdmin && (
+          <DropdownMenuItem onClick={() => { setIntegrityModalOpen(true); }}>
+            <ScanSearch className="mr-2 h-4 w-4" />
+            <span>Video Integrity Check</span>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => { void handleReload(); }}>
+          <RefreshCcw className="mr-2 h-4 w-4" />
+          <span>Reload App</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => { void handleLogout(); }} className="text-destructive focus:text-destructive">
+          <LogOut className="mr-2 h-4 w-4" />
+          <span>Log Out</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : undefined;
 
   const leftControl = currentPath !== "/" ? (
     <Button
@@ -312,6 +329,7 @@ export function HomeMobileBrowserChrome({
         searchProps={searchProps}
         sortProps={sortProps}
         menuContent={menuContent}
+        extraRightControl={settingsControl}
         onChromeHeightChange={onChromeHeightChange}
       />
       <DevicesModal open={devicesModalOpen} onOpenChange={setDevicesModalOpen} />

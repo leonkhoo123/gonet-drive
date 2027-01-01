@@ -43,6 +43,7 @@ interface MobileFileBrowserChromeProps {
   searchProps: MobileFileSearchProps;
   sortProps: MobileSortProps;
   menuContent: ReactNode;
+  extraRightControl?: ReactNode;
   onChromeHeightChange: (height: number) => void;
 }
 
@@ -67,6 +68,7 @@ export function MobileFileBrowserChrome({
   searchProps,
   sortProps,
   menuContent,
+  extraRightControl,
   onChromeHeightChange,
 }: MobileFileBrowserChromeProps) {
   const headerRef = useRef<HTMLElement>(null);
@@ -185,6 +187,7 @@ export function MobileFileBrowserChrome({
                     : "border border-transparent bg-transparent shadow-none",
                 )}
               >
+                {extraRightControl}
                 <Button
                   type="button"
                   variant="ghost"
