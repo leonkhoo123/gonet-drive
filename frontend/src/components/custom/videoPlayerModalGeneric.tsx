@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { FileInterface } from "@/api/api-file";
 import { useForceDarkStatusBar } from "@/hooks/useForceDarkStatusBar";
+import { useDialogHistory } from "@/hooks/useDialogHistory";
 
 const SWIPE_CLOSE_THRESHOLD = 100; // px vertical to trigger close
 const SWIPE_CLOSE_VELOCITY = 0.5; // px/ms flick threshold
@@ -252,6 +253,15 @@ const VideoPlayerModalGeneric: React.FC<VideoPlayerModalProps> = ({
     triggerSwipeClose();
   }, [triggerSwipeClose]);
 
+  const handleBackDismiss = useCallback(() => {
+    if (videoRef.current) {
+      videoRef.current.pause();
+    }
+    onClose(false, file.path, false, "", 0);
+  }, [file.path, onClose]);
+
+  useDialogHistory(isOpen, handleBackDismiss);
+
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
@@ -400,6 +410,7 @@ const VideoPlayerModalGeneric: React.FC<VideoPlayerModalProps> = ({
             variant="ghost"
             size="icon"
             className="h-8 w-8 rounded-full bg-black/40 text-white hover:bg-black/60"
+            aria-label="Close video player"
             onClick={handleClose}
           >
             <X className="h-5 w-5" />
