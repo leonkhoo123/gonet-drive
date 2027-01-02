@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileInterface } from "@/api/api-file";
 import { PhotoViewerModal } from "./photoViewerModal";
+import {
+  HD_LOAD_DELAY_MS,
+  PREVIEW_LOAD_DELAY_MS,
+} from "./photoViewer/usePhotoLayers";
 
 vi.mock("@/api/api-file", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/api/api-file")>();
@@ -68,6 +72,7 @@ interface MockImageInstance {
   complete: boolean;
   naturalWidth: number;
   src: string;
+  requestedSrc: string;
 }
 
 let createdImages: MockImageInstance[] = [];
@@ -79,9 +84,17 @@ function mockImageLoading() {
     onerror: (() => void) | null = null;
     complete = false;
     naturalWidth = 0;
-    src = "";
+    requestedSrc = "";
+    private currentSrc = "";
     constructor() {
       createdImages.push(this);
+    }
+    get src() {
+      return this.currentSrc;
+    }
+    set src(value: string) {
+      this.currentSrc = value;
+      if (value) this.requestedSrc = value;
     }
   }
   vi.stubGlobal("Image", MockImage);
@@ -154,6 +167,24 @@ function findPreload(url: string) {
   return preload;
 }
 
+function findRequestedPreload(url: string) {
+  const preload = createdImages.find((candidate) => candidate.requestedSrc === url);
+  if (!preload) throw new Error(`Expected requested preload for ${url}`);
+  return preload;
+}
+
+function advancePreloadDelays() {
+  act(() => {
+    vi.advanceTimersByTime(HD_LOAD_DELAY_MS);
+  });
+}
+
+function renderModalSettled(initialFile: FileInterface) {
+  const result = renderModal(initialFile);
+  advancePreloadDelays();
+  return result;
+}
+
 function finishLoad(image: MockImageInstance, naturalWidth = 800) {
   act(() => {
     image.naturalWidth = naturalWidth;
@@ -185,12 +216,24 @@ const PREVIEW_URL = previewUrlFor("one.jpg");
 const ORIGINAL_URL = playUrlFor("one.jpg");
 
 describe("PhotoViewerModal preview loading", () => {
-  it("starts with the thumbnail displayed and preloads preview and original", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it("starts with the thumbnail displayed and preloads preview and original after the delays", () => {
     mockImageLoading();
     const { container } = renderModal(photos[0]);
 
     expect(findMainImage(container).src).toBe(THUMB_URL);
+    expect(createdImages).toHaveLength(0);
+
+    act(() => {
+      vi.advanceTimersByTime(PREVIEW_LOAD_DELAY_MS);
+    });
     expect(findPreload(PREVIEW_URL).src).toBe(PREVIEW_URL);
+    expect(createdImages.filter((img) => img.requestedSrc === ORIGINAL_URL)).toHaveLength(0);
+
+    advancePreloadDelays();
     expect(findPreload(ORIGINAL_URL).src).toBe(ORIGINAL_URL);
     for (const img of container.querySelectorAll<HTMLImageElement>("button img")) {
       expect(img.src).toMatch(/\/photo\/thumbnail\//);
@@ -199,7 +242,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("promotes the main image to the preview when it finishes preloading", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
 
     expect(findMainImage(container).src).toBe(THUMB_URL);
     finishLoad(findPreload(PREVIEW_URL));
@@ -209,7 +252,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("keeps the thumbnail displayed when the preview fails", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
 
     failLoad(findPreload(PREVIEW_URL));
 
@@ -218,7 +261,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("promotes the main image to the original when HD finishes preloading", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
 
     finishLoad(findPreload(ORIGINAL_URL), 1600);
 
@@ -227,7 +270,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("reuses the same main image node across src swaps and preserves zoom transform", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
     const mainImage = findMainImage(container);
     mainImage.style.transform = "translate(10px, 20px) scale(2)";
 
@@ -246,7 +289,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("keeps the preview preload alive when HD loads first and lets HD win", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
     const preview = findPreload(PREVIEW_URL);
     const original = findPreload(ORIGINAL_URL);
 
@@ -263,7 +306,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("keeps the preview displayed when HD preload fails", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
 
     finishLoad(findPreload(PREVIEW_URL));
     failLoad(findPreload(ORIGINAL_URL));
@@ -274,7 +317,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("keeps the thumbnail displayed when HD preload fails before preview is ready", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
 
     failLoad(findPreload(ORIGINAL_URL));
 
@@ -284,7 +327,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("keeps the loaded preview when the main img reports a late error", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
     finishLoad(findPreload(PREVIEW_URL));
 
     const mainImage = findMainImage(container);
@@ -296,7 +339,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("keeps the spinner while preview is pending after thumbnail and HD fail, then shows error only when preview fails", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
 
     fireEvent.error(findMainImage(container));
     expect(container.querySelector(".animate-spin")).toBeInTheDocument();
@@ -313,7 +356,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("does not downgrade the image when clicking the already-active thumbnail", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
     finishLoad(findPreload(PREVIEW_URL));
 
     expect(findMainImage(container).src).toBe(PREVIEW_URL);
@@ -323,12 +366,13 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("ignores stale preload callbacks after navigating to another photo", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
     const stalePreviewOnload = findPreload(PREVIEW_URL).onload;
     const staleOriginalOnload = findPreload(ORIGINAL_URL).onload;
 
     fireEvent.click(findDesktopArrow("next"));
     expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    advancePreloadDelays();
 
     act(() => {
       stalePreviewOnload?.();
@@ -342,7 +386,6 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("settles to an error when the thumbnail failed and higher layers never finish", () => {
     stubScrollIntoView();
-    vi.useFakeTimers();
     mockImageLoading();
     const { container } = renderModal(photos[0]);
 
@@ -360,9 +403,8 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("settles to an error when the thumbnail hangs and higher layers fail", () => {
     stubScrollIntoView();
-    vi.useFakeTimers();
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
 
     failLoad(findPreload(PREVIEW_URL));
     failLoad(findPreload(ORIGINAL_URL));
@@ -378,7 +420,6 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("clears the stall timer when navigating away and back", () => {
     stubScrollIntoView();
-    vi.useFakeTimers();
     mockImageLoading();
     const { container } = renderModal(photos[0]);
 
@@ -406,7 +447,7 @@ describe("PhotoViewerModal preview loading", () => {
 
   it("clears thumbnail errors when navigating away and back", () => {
     mockImageLoading();
-    const { container } = renderModal(photos[0]);
+    const { container } = renderModalSettled(photos[0]);
 
     fireEvent.error(findMainImage(container));
     expect(container.querySelector(".animate-spin")).toBeInTheDocument();
@@ -428,6 +469,7 @@ describe("PhotoViewerModal preview loading", () => {
         onClose={vi.fn()}
       />,
     );
+    advancePreloadDelays();
 
     finishLoad(findPreload(PREVIEW_URL));
     finishLoad(findPreload(ORIGINAL_URL), 1600);
@@ -435,6 +477,7 @@ describe("PhotoViewerModal preview loading", () => {
 
     fireEvent.click(findDesktopArrow("next"));
     expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    advancePreloadDelays();
     fireEvent.error(findMainImage(container));
     expect(container.querySelector(".animate-spin")).toBeInTheDocument();
 
@@ -454,17 +497,170 @@ describe("PhotoViewerModal preview loading", () => {
         onClose={vi.fn()}
       />,
     );
+    advancePreloadDelays();
 
     expect(screen.getByText("1 / 3")).toBeInTheDocument();
     expect(findMainImage(container).src).toBe(THUMB_URL);
     expect(container.querySelector(".animate-spin")).not.toBeInTheDocument();
     expect(screen.queryByText("Failed to load image")).not.toBeInTheDocument();
-    expect(createdImages.filter((img) => img.src === previewUrlFor("two.jpg"))).toHaveLength(1);
-    expect(createdImages.filter((img) => img.src === ORIGINAL_URL)).toHaveLength(2);
+    expect(
+      createdImages.filter((img) => img.requestedSrc === previewUrlFor("two.jpg")),
+    ).toHaveLength(1);
+    expect(createdImages.filter((img) => img.requestedSrc === ORIGINAL_URL)).toHaveLength(2);
 
-    const previews = createdImages.filter((img) => img.src === PREVIEW_URL);
+    const previews = createdImages.filter((img) => img.requestedSrc === PREVIEW_URL);
     expect(previews).toHaveLength(2);
     finishLoad(previews[previews.length - 1]);
     expect(findMainImage(container).src).toBe(PREVIEW_URL);
+  });
+
+  it("does not start preview or HD requests for photos skipped during rapid navigation", () => {
+    mockImageLoading();
+    const { container } = renderModal(photos[0]);
+
+    fireEvent.click(findDesktopArrow("next"));
+    fireEvent.click(findDesktopArrow("next"));
+    expect(screen.getByText("3 / 3")).toBeInTheDocument();
+
+    advancePreloadDelays();
+
+    expect(
+      createdImages.filter((img) => img.requestedSrc === previewUrlFor("one.jpg")),
+    ).toHaveLength(0);
+    expect(
+      createdImages.filter((img) => img.requestedSrc === previewUrlFor("two.jpg")),
+    ).toHaveLength(0);
+    expect(
+      createdImages.filter((img) => img.requestedSrc === playUrlFor("one.jpg")),
+    ).toHaveLength(0);
+    expect(
+      createdImages.filter((img) => img.requestedSrc === playUrlFor("two.jpg")),
+    ).toHaveLength(0);
+    expect(findPreload(previewUrlFor("three.jpg")).src).toBe(previewUrlFor("three.jpg"));
+    expect(findPreload(playUrlFor("three.jpg")).src).toBe(playUrlFor("three.jpg"));
+    expect(findMainImage(container).src).toBe(thumbUrlFor("three.jpg"));
+  });
+
+  it("aborts in-flight preloads on navigation and ignores their late callbacks", () => {
+    mockImageLoading();
+    const { container } = renderModalSettled(photos[0]);
+    const preview = findPreload(PREVIEW_URL);
+    const original = findPreload(ORIGINAL_URL);
+    const stalePreviewOnload = preview.onload;
+    const staleOriginalOnload = original.onload;
+
+    fireEvent.click(findDesktopArrow("next"));
+
+    expect(preview.src).toBe("");
+    expect(original.src).toBe("");
+    expect(preview.onload).toBeNull();
+    expect(preview.onerror).toBeNull();
+    expect(original.onload).toBeNull();
+    expect(original.onerror).toBeNull();
+
+    act(() => {
+      stalePreviewOnload?.();
+      staleOriginalOnload?.();
+    });
+    expect(findMainImage(container).src).toBe(thumbUrlFor("two.jpg"));
+
+    advancePreloadDelays();
+    finishLoad(findPreload(previewUrlFor("two.jpg")));
+    expect(findMainImage(container).src).toBe(previewUrlFor("two.jpg"));
+  });
+
+  it("pins the preview and HD debounce delays", () => {
+    expect(PREVIEW_LOAD_DELAY_MS).toBe(150);
+    expect(HD_LOAD_DELAY_MS).toBe(350);
+    mockImageLoading();
+    renderModal(photos[0]);
+
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(createdImages).toHaveLength(0);
+
+    act(() => {
+      vi.advanceTimersByTime(49);
+    });
+    expect(createdImages).toHaveLength(0);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(findPreload(PREVIEW_URL).src).toBe(PREVIEW_URL);
+    expect(createdImages.filter((img) => img.requestedSrc === ORIGINAL_URL)).toHaveLength(0);
+
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(createdImages.filter((img) => img.requestedSrc === ORIGINAL_URL)).toHaveLength(0);
+
+    act(() => {
+      vi.advanceTimersByTime(99);
+    });
+    expect(createdImages.filter((img) => img.requestedSrc === ORIGINAL_URL)).toHaveLength(0);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(findPreload(ORIGINAL_URL).src).toBe(ORIGINAL_URL);
+  });
+
+  it("does not create preloads when closed before the preview delay", () => {
+    mockImageLoading();
+    const { rerender } = renderModal(photos[0]);
+
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    rerender(
+      <PhotoViewerModal
+        initialFile={photos[0]}
+        allItems={photos}
+        isOpen={false}
+        onClose={vi.fn()}
+      />,
+    );
+    advancePreloadDelays();
+
+    expect(createdImages).toHaveLength(0);
+  });
+
+  it("does not start the HD preload when unmounted between the delays", () => {
+    mockImageLoading();
+    const { unmount } = renderModal(photos[0]);
+
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(findPreload(PREVIEW_URL).src).toBe(PREVIEW_URL);
+
+    unmount();
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
+    expect(createdImages.filter((img) => img.requestedSrc === ORIGINAL_URL)).toHaveLength(0);
+  });
+
+  it("starts the debounced HD preload for the settled image and promotes it", () => {
+    mockImageLoading();
+    const { container } = renderModal(photos[0]);
+
+    act(() => {
+      vi.advanceTimersByTime(PREVIEW_LOAD_DELAY_MS);
+    });
+    const preview = findPreload(PREVIEW_URL);
+    expect(createdImages.filter((img) => img.requestedSrc === ORIGINAL_URL)).toHaveLength(0);
+
+    act(() => {
+      vi.advanceTimersByTime(HD_LOAD_DELAY_MS - PREVIEW_LOAD_DELAY_MS);
+    });
+    const original = findRequestedPreload(ORIGINAL_URL);
+    finishLoad(preview);
+    finishLoad(original, 1600);
+
+    expect(findMainImage(container).src).toBe(ORIGINAL_URL);
   });
 });

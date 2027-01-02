@@ -15,6 +15,8 @@ interface UsePhotoLayersOptions {
 }
 
 const LOAD_SETTLE_TIMEOUT = 30_000;
+export const PREVIEW_LOAD_DELAY_MS = 150;
+export const HD_LOAD_DELAY_MS = 350;
 
 function loadingLayer(src: string): LayerLoad {
   return { src, state: "loading" };
@@ -57,50 +59,68 @@ export function usePhotoLayers({
   useEffect(() => {
     if (!isOpen || !previewSrc) return;
     let cancelled = false;
+    let img: HTMLImageElement | null = null;
     setPreviewLoad(loadingLayer(previewSrc));
-    const img = new Image();
-    const onDone = () => {
-      if (!cancelled) setPreviewLoad({ src: previewSrc, state: "ready" });
-    };
-    const onFail = () => {
-      if (!cancelled) setPreviewLoad({ src: previewSrc, state: "failed" });
-    };
-    img.onload = onDone;
-    img.onerror = onFail;
-    img.src = previewSrc;
-    if (img.complete) {
-      if (img.naturalWidth > 0) onDone();
-      else onFail();
-    }
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      const created = new Image();
+      img = created;
+      const onDone = () => {
+        if (!cancelled) setPreviewLoad({ src: previewSrc, state: "ready" });
+      };
+      const onFail = () => {
+        if (!cancelled) setPreviewLoad({ src: previewSrc, state: "failed" });
+      };
+      created.onload = onDone;
+      created.onerror = onFail;
+      created.src = previewSrc;
+      if (created.complete) {
+        if (created.naturalWidth > 0) onDone();
+        else onFail();
+      }
+    }, PREVIEW_LOAD_DELAY_MS);
     return () => {
       cancelled = true;
-      img.onload = null;
-      img.onerror = null;
+      clearTimeout(timer);
+      if (img) {
+        img.onload = null;
+        img.onerror = null;
+        img.src = "";
+      }
     };
   }, [isOpen, previewSrc]);
 
   useEffect(() => {
     if (!isOpen || !hdSrc) return;
     let cancelled = false;
+    let img: HTMLImageElement | null = null;
     setOriginalLoad(loadingLayer(hdSrc));
-    const img = new Image();
-    const onDone = () => {
-      if (!cancelled) setOriginalLoad({ src: hdSrc, state: "ready" });
-    };
-    const onFail = () => {
-      if (!cancelled) setOriginalLoad({ src: hdSrc, state: "failed" });
-    };
-    img.onload = onDone;
-    img.onerror = onFail;
-    img.src = hdSrc;
-    if (img.complete) {
-      if (img.naturalWidth > 0) onDone();
-      else onFail();
-    }
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      const created = new Image();
+      img = created;
+      const onDone = () => {
+        if (!cancelled) setOriginalLoad({ src: hdSrc, state: "ready" });
+      };
+      const onFail = () => {
+        if (!cancelled) setOriginalLoad({ src: hdSrc, state: "failed" });
+      };
+      created.onload = onDone;
+      created.onerror = onFail;
+      created.src = hdSrc;
+      if (created.complete) {
+        if (created.naturalWidth > 0) onDone();
+        else onFail();
+      }
+    }, HD_LOAD_DELAY_MS);
     return () => {
       cancelled = true;
-      img.onload = null;
-      img.onerror = null;
+      clearTimeout(timer);
+      if (img) {
+        img.onload = null;
+        img.onerror = null;
+        img.src = "";
+      }
     };
   }, [isOpen, hdSrc]);
 
