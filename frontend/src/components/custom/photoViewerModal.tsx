@@ -5,6 +5,7 @@ import { useDialogHistory } from "@/hooks/useDialogHistory";
 import { useForceDarkStatusBar } from "@/hooks/useForceDarkStatusBar";
 import { previewUrl, thumbUrl } from "./photoViewer/thumbUrl";
 import { ThumbnailItem } from "./photoViewer/ThumbnailItem";
+import { usePhotoLayers } from "./photoViewer/usePhotoLayers";
 import { usePhotoZoom } from "./photoViewer/usePhotoZoom";
 
 const HIT_FLASH_DURATION = 300; // ms
@@ -24,11 +25,6 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
   onClose,
 }) => {
   const [showUI, setShowUI] = useState(true);
-  // Two-layer loading: thumbnail first, then original HD
-  const [originalReady, setOriginalReady] = useState(false);
-  const [previewError, setPreviewError] = useState(false);
-  const [thumbError, setThumbError] = useState(false);
-  const [imageError, setImageError] = useState(false); // HD load error
   const [isClosing, setIsClosing] = useState(false); // swipe-down close animation state
   const closeAnimRef = useRef(false); // prevent double-close during animation
   const imgRef = useRef<HTMLImageElement>(null);
@@ -108,21 +104,21 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
   }, [initialFile, photoFiles]);
 
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
+  const currentIndexRef = useRef(currentIndex);
+  currentIndexRef.current = currentIndex;
 
   // Reset when modal opens
   useEffect(() => {
     if (isOpen) {
       setCurrentIndex(initialIndex);
       setShowUI(true);
-      setOriginalReady(false);
-      setPreviewError(false);
-      setThumbError(false);
-      setImageError(false);
       setIsClosing(false);
       closeAnimRef.current = false;
       isInitialOpen.current = true;
+    } else {
+      setCurrentIndex(initialIndex);
     }
-  }, [isOpen, initialIndex]);
+  }, [isOpen, initialIndex, initialFile?.url]);
 
   // On navigation: strip is already visible, stripReady is true — just let
   // useLayoutEffect fire scrollIntoView instantly on currentIndex change.
@@ -166,39 +162,19 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
   }, [isOpen, currentIndex, photoFiles.length]);
 
   const currentFile = photoFiles[currentIndex] ?? initialFile;
+  const thumbSrc = thumbUrl(currentFile);
+  const previewSrc = previewUrl(currentFile);
+  const hdSrc = currentFile.url;
 
-  // Preload original HD image via JS Image() — works for both fresh and cached images
-  useEffect(() => {
-    if (!currentFile.url) return;
-    let cancelled = false;
-    const img = new Image();
-    const onDone = () => { if (!cancelled) setOriginalReady(true); };
-    const onFail = () => { if (!cancelled) setImageError(true); };
-    img.onload = onDone;
-    img.onerror = onFail;
-    img.src = currentFile.url;
-    // Cached images may have already loaded before onload was attached
-    if (img.complete) {
-      if (img.naturalWidth > 0) onDone();
-      else onFail();
-    }
-    return () => {
-      cancelled = true;
-      img.onload = null;
-      img.onerror = null;
-    };
-  }, [currentFile.url]);
+  const {
+    thumbError,
+    anyImageReady,
+    allSourcesFailed,
+    displayedSrc,
+    handleDisplayedLoad,
+    handleDisplayedError,
+  } = usePhotoLayers({ isOpen, thumbSrc, previewSrc, hdSrc });
 
-  // Timeout fallback: if HD never loads and never errors, force-show after 10s
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setOriginalReady((prev) => {
-        if (!prev && !imageError) return true;
-        return prev;
-      });
-    }, 10_000);
-    return () => { clearTimeout(timer); };
-  }, [currentFile.url, imageError]);
   const hasMultiple = photoFiles.length > 1;
   const isFirst = currentIndex === 0;
   const isLast = currentIndex === photoFiles.length - 1;
@@ -212,40 +188,23 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
     }, HIT_FLASH_DURATION);
   }, []);
 
-  // ---- Navigation (reset loading synchronously to avoid race) ----
+  // ---- Navigation ----
   const goPrev = useCallback(() => {
     if (zoomedRef.current) return;
-    if (!isFirst) {
-      setOriginalReady(false);
-      setPreviewError(false);
-      setThumbError(false);
-      setImageError(false);
-      setCurrentIndex((i) => i - 1);
-    }
+    if (!isFirst) setCurrentIndex((i) => i - 1);
   }, [isFirst]);
 
   const goNext = useCallback(() => {
     if (zoomedRef.current) return;
-    if (!isLast) {
-      setOriginalReady(false);
-      setPreviewError(false);
-      setThumbError(false);
-      setImageError(false);
-      setCurrentIndex((i) => i + 1);
-    }
+    if (!isLast) setCurrentIndex((i) => i + 1);
   }, [isLast]);
 
   const goTo = useCallback(
     (index: number) => {
       if (zoomedRef.current) return;
       if (isScrollingStrip.current) return;
-      if (index >= 0 && index < photoFiles.length) {
-        setOriginalReady(false);
-        setPreviewError(false);
-        setThumbError(false);
-        setImageError(false);
-        setCurrentIndex(index);
-      }
+      if (index === currentIndexRef.current) return;
+      if (index >= 0 && index < photoFiles.length) setCurrentIndex(index);
     },
     [photoFiles.length]
   );
@@ -530,42 +489,30 @@ export const PhotoViewerModal: React.FC<PhotoViewerModalProps> = ({
           }
         }}
       >
-        {/* Loading spinner — only when thumbnail failed and HD not ready */}
-        {thumbError && !originalReady && !imageError && (
+        {/* Loading spinner — only while thumbnail failed and a higher layer may still load */}
+        {thumbError && !anyImageReady && !allSourcesFailed && (
           <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
             <Loader2 className="w-12 h-12 text-white/70 animate-spin" />
           </div>
         )}
 
-        {/* Error message — only when HD failed and no thumbnail fallback */}
-        {imageError && thumbError && (
+        {/* Error message — only when thumbnail, preview, and HD all failed */}
+        {thumbError && allSourcesFailed && (
           <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
             <span className="text-white/50 text-sm">Failed to load image</span>
           </div>
         )}
 
-        {/* Visible layer: starts as thumbnail, swaps to HD when cached */}
+        {/* Visible layer: starts as thumbnail, swaps to preview then HD when ready */}
         <img
           ref={imgRef}
           key={currentFile.url}
-          src={
-            originalReady
-              ? currentFile.url
-              : previewError
-                ? thumbUrl(currentFile)
-                : previewUrl(currentFile)
-          }
+          src={displayedSrc}
           alt={currentFile.name}
           className="w-full h-full object-contain"
           draggable={false}
-          onError={() => {
-            if (!originalReady) {
-              if (!previewError) setPreviewError(true);
-              else setThumbError(true);
-            } else {
-              setImageError(true);
-            }
-          }}
+          onLoad={handleDisplayedLoad}
+          onError={handleDisplayedError}
         />
       </div>
 
